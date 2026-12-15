@@ -1084,6 +1084,9 @@ select {
 .field-inline { display: inline-flex; align-items: center; gap: 8px; }
 .field-inline input[type="range"] { accent-color: var(--accent); width: 160px; }
 .fp-plan-image { pointer-events: none; }
+/* Ô chọn file ẩn bằng cách thu nhỏ (không display:none) để <label for> mở được trên mọi trình duyệt */
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
+label#fp-bg-pick, label.plan-option { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
 .bg-frame { fill: transparent; stroke: var(--link); stroke-width: 0.5; stroke-dasharray: 1.6 1; cursor: move; }
 #floorplan-svg.is-bg-adjust .ed-room, #floorplan-svg.is-bg-adjust .fp-fixture { pointer-events: none; opacity: 0.55; }
 #fp-bg-adjust[aria-pressed="true"] { border-color: var(--link); color: var(--link); }

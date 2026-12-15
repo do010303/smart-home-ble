@@ -1171,10 +1171,17 @@ function applyTemplate(id) {
   }
 }
 
+function keyboardLabel(label) {  // <label for=…> đóng vai nút: Enter / Space mở hộp chọn file
+  label.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); document.getElementById(label.htmlFor)?.click(); }
+  });
+}
+
 // Ảnh bản vẽ: thu nhỏ còn tối đa 1600 px, nén JPEG rồi lưu thẳng trong sơ đồ (không gửi đi đâu).
 function readImage(file) {
   return new Promise((resolve, reject) => {
-    if (!/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) { reject(new Error('type')); return; }
+    // Loại ảnh để trình duyệt tự đọc (kể cả HEIC trên iPhone); một số máy Android không báo loại file → vẫn thử đọc
+    if (file.type && !file.type.startsWith('image/')) { reject(new Error('type')); return; }
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -1202,7 +1209,7 @@ async function usePlanImage(file) {  // Đặt ảnh bản vẽ làm nền rồi
   try {
     img = await readImage(file);
   } catch {
-    toast('Không đọc được ảnh — hãy chọn ảnh PNG hoặc JPG');
+    toast('Không đọc được ảnh — hãy chọn ảnh chụp (JPG, PNG) hoặc chụp lại bản vẽ');
     return false;
   }
   const { box, ...old } = state.layout.background ?? {};  // ảnh mới: vị trí về vừa khung
@@ -1306,7 +1313,7 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
 
   $('#fp-edit').addEventListener('click', () => setEditing(true));
   $('#fp-done').addEventListener('click', () => { setEditing(false); toast('Đã lưu sơ đồ nhà'); });
-  $('#fp-bg-pick').addEventListener('click', () => $('#fp-bg-file').click());
+  keyboardLabel($('#fp-bg-pick'));  // label mở hộp chọn ảnh khi bấm; Enter / Space cho bàn phím
   $('#fp-bg-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';

@@ -38,7 +38,7 @@ Dữ liệu (sơ đồ, ảnh bản vẽ, đèn, cảnh) lưu trong trình duy�
 
 ### App Android (file APK)
 
-Cùng mã nguồn web, đóng gói bằng Capacitor: `npm run android:apk` → `dist/HomeMesh-2.1.0-debug.apk`, hoặc tải APK ở mục **Artifacts** của GitHub Actions. Hướng dẫn cài môi trường, build, cài lên điện thoại: [docs/ANDROID.md](docs/ANDROID.md).
+Cùng mã nguồn web, đóng gói bằng Capacitor: `npm run android:apk` → `dist/HomeMesh-2.1.1-debug.apk`, hoặc tải APK ở mục **Artifacts** của GitHub Actions. Hướng dẫn cài môi trường, build, cài lên điện thoại: [docs/ANDROID.md](docs/ANDROID.md).
 
 ### Cài như ứng dụng điện thoại (PWA, không cần APK)
 

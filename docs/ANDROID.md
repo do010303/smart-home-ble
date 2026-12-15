@@ -5,7 +5,7 @@ App Android dùng **chung mã nguồn với web** (HTML, CSS, JavaScript trong `
 ```text
 index.html, css/, js/ ──(npm run build:web)──► www/ ──(cap sync)──► android/app/src/main/assets/public/
                                                                          │
-                                                         Gradle build ◄──┘──► dist/HomeMesh-2.1.0-debug.apk
+                                                         Gradle build ◄──┘──► dist/HomeMesh-2.1.1-debug.apk
 ```
 
 | Khác với bản web | Làm ở đâu |
@@ -62,7 +62,7 @@ npm run android:apk    # chép web → đồng bộ Capacitor → Gradle build
 Lần đầu build mất khoảng 5–7 phút vì Gradle tải thư viện (khoảng 1,3 GB, lưu ở `~/.gradle`); các lần sau chỉ mất vài giây. Kết quả nằm ở:
 
 ```text
-dist/HomeMesh-2.1.0-debug.apk   (~5,5 MB)
+dist/HomeMesh-2.1.1-debug.apk   (~5,5 MB)
 ```
 
 Nếu báo `SDK location not found`: tạo file `android/local.properties` với một dòng `sdk.dir=/home/<tên>/Android/Sdk`.
@@ -72,7 +72,7 @@ Nếu báo `SDK location not found`: tạo file `android/local.properties` với
 ## 3. Cài lên điện thoại
 
 **Cách 1: gửi file (dễ nhất)**
-1. Gửi file `HomeMesh-2.1.0-debug.apk` sang điện thoại (Zalo, Google Drive, cáp USB…).
+1. Gửi file `HomeMesh-2.1.1-debug.apk` sang điện thoại (Zalo, Google Drive, cáp USB…).
 2. Mở file trên điện thoại. Android hỏi **"Cho phép cài ứng dụng không rõ nguồn gốc"** → bấm **Cài đặt** → bật cho ứng dụng vừa dùng để mở file.
 3. Bấm **Cài đặt**. Mở app **HomeMesh** trên màn hình chính.
 
@@ -82,7 +82,7 @@ Nếu báo `SDK location not found`: tạo file `android/local.properties` với
 3. Chạy:
    ```bash
    adb devices                                   # phải thấy máy, trạng thái "device"
-   adb install -r dist/HomeMesh-2.1.0-debug.apk  # -r: cài đè bản cũ, giữ dữ liệu
+   adb install -r dist/HomeMesh-2.1.1-debug.apk  # -r: cài đè bản cũ, giữ dữ liệu
    ```
 4. Xem lỗi JavaScript trong app: mở Chrome trên máy tính → `chrome://inspect` → chọn WebView của HomeMesh.
 

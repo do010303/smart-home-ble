@@ -4,7 +4,7 @@ import { LOAD_PROFILES, PATHS } from './mesh.js';
 import { validateLayout } from './layout.js';
 import { normalizeScenes } from './scenes.js';
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 export const SETTINGS_KEY = 'homemesh-settings-v1';
 export const BACKUP_FORMAT = 'homemesh-backup';
 

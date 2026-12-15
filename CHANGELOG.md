@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 — 15/12/2026
+
+### Sửa
+- Nút **🖼 Ảnh bản vẽ** / **Tải ảnh bản vẽ nhà** không mở hộp chọn ảnh trên một số điện thoại: đổi sang `<label>` gắn thẳng vào ô chọn file (trình duyệt tự mở, chạy cả Safari iPhone và WebView của app Android); nút **Khôi phục từ file** cũng vậy.
+- Nhận mọi loại ảnh trình duyệt đọc được (kể cả HEIC trên iPhone, file Android không báo loại), tự chuyển sang JPEG.
+
 ## 2.1.0 — 15/12/2026
 
 Hướng tới khách hàng thật: người mới mở app chưa có gì, phải đưa được nhà mình vào rồi gắn đèn cho từng phòng.

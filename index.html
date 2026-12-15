@@ -129,8 +129,9 @@
                 <button type="button" class="btn btn-ghost icon-text" id="fp-undo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác">↶</button>
                 <button type="button" class="btn btn-ghost icon-text" id="fp-redo" title="Làm lại (Ctrl+Y)" aria-label="Làm lại">↷</button>
                 <button type="button" class="btn btn-ghost" id="fp-templates">Mẫu nhà…</button>
-                <button type="button" class="btn btn-ghost" id="fp-bg-pick">🖼 Ảnh bản vẽ</button>
-                <input type="file" id="fp-bg-file" accept="image/png,image/jpeg,image/webp" hidden />
+                <!-- label gắn thẳng vào ô chọn file: trình duyệt tự mở hộp chọn ảnh (chạy cả Safari iPhone, WebView Android) -->
+                <label class="btn btn-ghost" id="fp-bg-pick" for="fp-bg-file" role="button" tabindex="0">🖼 Ảnh bản vẽ</label>
+                <input type="file" id="fp-bg-file" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true" />
                 <button type="button" class="btn btn-primary" id="fp-done">Xong</button>
               </div>
               <div class="fp-bg-tools" id="fp-bg-tools" hidden>
@@ -377,7 +378,7 @@
             <div class="card-actions">
               <button class="btn" id="btn-backup" type="button">Sao lưu ra file</button>
               <label class="btn" for="import-file">Khôi phục từ file</label>
-              <input type="file" id="import-file" accept="application/json,.json" hidden />
+              <input type="file" id="import-file" class="file-input" accept="application/json,.json,text/plain" tabindex="-1" aria-hidden="true" />
             </div>
             <div class="card-actions">
               <button class="btn btn-ghost" id="btn-clear-metrics" type="button">Xoá số liệu đo</button>
@@ -654,10 +655,10 @@
       <h2 id="plan-title">Nhà bạn trông thế nào?</h2>
       <p class="muted small">Chọn một cách. Sau này vẫn sửa lại được.</p>
       <div class="plan-options">
-        <button type="button" class="plan-option is-main" id="plan-upload">
+        <label class="plan-option is-main" id="plan-upload" for="plan-file" role="button" tabindex="0">
           <span class="plan-icon" aria-hidden="true">📷</span>
           <span><b>Tải ảnh bản vẽ nhà</b><small>Chụp ảnh hoặc chọn từ máy. Ảnh hiện mờ làm nền để bạn vẽ phòng đè lên cho đúng. Ảnh chỉ lưu trong máy bạn.</small></span>
-        </button>
+        </label>
         <button type="button" class="plan-option" id="plan-template">
           <span class="plan-icon" aria-hidden="true">🏢</span>
           <span><b>Chọn mẫu căn hộ</b><small>Studio, 1 hoặc 2 phòng ngủ… rồi kéo chỉnh cho khớp</small></span>
@@ -667,7 +668,7 @@
           <span><b>Tự vẽ từ đầu</b><small>Lưới trống, thêm từng phòng</small></span>
         </button>
       </div>
-      <input type="file" id="plan-file" accept="image/*" hidden />
+      <input type="file" id="plan-file" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true" />
     </div>
   </dialog>
 

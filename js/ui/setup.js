@@ -34,7 +34,9 @@ export function mountSetup(ctx) {
     $('#plan-dialog').showModal();
   }
 
-  $('#plan-upload').addEventListener('click', () => $('#plan-file').click());
+  $('#plan-upload').addEventListener('keydown', (e) => {  // label mở hộp chọn ảnh; Enter / Space cho bàn phím
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#plan-file').click(); }
+  });
   $('#plan-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
