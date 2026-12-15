@@ -11,21 +11,29 @@ import {
   latencyStats, opcodeName, segmentsNeeded, simulateGroupLatency, toHex
 } from './mesh.js';
 import {
-  DEFAULT_FIRMWARE, DEFAULT_LIGHTS, DEFAULT_LIGHT_STATE, NEW_DEVICE_CANDIDATES, ROOMS, SCENES,
+  DEFAULT_FIRMWARE, DEFAULT_LIGHT_STATE, NEW_DEVICE_CANDIDATES, ROOMS,
   GATEWAY_FLOORPLAN_POS, FLOORS, FURNITURE, applyLayout, presetsFor
 } from './data.js';
 import {
   LAYOUT_KEY, ROOM_TYPES, TEMPLATES, addRoom, bboxOf, clampInto, createHistory, fromTemplate, moveRoom,
-  areaText, nearestRoom, normalizeLayout, relocateLights, removeRoom, resizeRoom, roomAt, sizeText, snap, updateRoom, wallsOf
+  areaText, bgBox, fitBackground, moveBackground, nearestRoom, normalizeLayout, relocateLights, removeRoom,
+  resizeBackgroundEdges, resizeRoomEdges, roomAt, scaleBackground, setBackground, setScale,
+  sizeText, snap, unitOf, updateRoom, wallsOf
 } from './layout.js';
+import { pruneSceneRooms, sceneTargets } from './scenes.js';
+import { demoHome, homeKey, restoreHome, serializeHome } from './home.js';
+import { createAuth } from './auth.js';
 import { FLOOR_PATTERNS, furnitureSvg } from './ui/furniture2d.js';
 import { executeApiRequest, registerGlobalApi } from './api.js';
 import { MAC_RE, SETTINGS_KEY, gatewayBaseUrl, resolveTheme, sanitizeSettings } from './settings.js';
 import { mountDevices } from './ui/devices.js';
 import { mountSettings } from './ui/settings.js';
 import { mountAccount } from './ui/account.js';
+import { mountScenes } from './ui/scenes.js';
+import { mountSetup } from './ui/setup.js';
+import { isNativeApp, mountNative } from './ui/native.js';
 
-const STORAGE_KEY = 'homemesh-mvp-v1';
+const STORAGE_KEY = 'homemesh-mvp-v1';  // bản ≤ 2.0: dữ liệu dùng chung cả máy (chỉ đọc để chuyển sang tài khoản demo)
 const THEME_KEY = 'homemesh_theme';
 const WELCOME_KEY = 'homemesh-welcome-seen';
 const GATEWAY_POS = { x: 50, y: 46 };  // Vị trí gateway trên sơ đồ topology (màn hình Mạng Mesh)
@@ -48,6 +56,9 @@ const indexRooms = () => { roomById.clear(); ROOMS.forEach((r) => roomById.set(r
 
 const state = {  // Toàn bộ trạng thái app trong một object
   view: 'home',
+  uid: null,        // tài khoản đang đăng nhập → khoá lưu nhà riêng (js/home.js)
+  setup: 'done',    // tiến độ lần đầu: plan → lights → done
+  scenes: [],       // 6 cảnh mặc định + cảnh tự tạo (js/scenes.js)
   path: 'local',
   gatewayOnline: true,
   theme: 'dark',
@@ -62,6 +73,7 @@ const state = {  // Toàn bộ trạng thái app trong một object
   provisionTarget: null,
   layout: null,     // sơ đồ nhà người dùng (js/layout.js)
   editing: false,   // đang ở chế độ Sửa sơ đồ
+  bgAdjust: false,  // đang chỉnh vị trí / cỡ ảnh bản vẽ
   selectedRoom: null,
   fpOptions: { glow: true, links: false, labels: true, mode: '2d' }
 };
@@ -74,38 +86,39 @@ const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 // ---------------------------------------------------------------- Persistence
 
-function load() {  // Đọc đèn và cài đặt từ localStorage lúc mở app
-  let saved = null;
-  let savedSettings = null;
-  try {
-    saved = JSON.parse(readStorage(STORAGE_KEY) || 'null');
-    savedSettings = JSON.parse(readStorage(SETTINGS_KEY) || 'null');
-  } catch {
-    saved = null;
-  }
+const readJson = (key) => { try { return JSON.parse(readStorage(key) || 'null'); } catch { return null; } };
+
+function load() {  // Đọc cài đặt (chung cả máy) và nhà của tài khoản đang đăng nhập
+  const savedSettings = readJson(SETTINGS_KEY);
   state.settings = sanitizeSettings(savedSettings);
   // Bản cũ lưu theme riêng: chuyển sang cài đặt mới.
   const legacyTheme = readStorage(THEME_KEY);
   if (!savedSettings && (legacyTheme === 'dark' || legacyTheme === 'light')) state.settings.theme = legacyTheme;
-  let savedLayout = null;
-  try { savedLayout = JSON.parse(readStorage(LAYOUT_KEY) || 'null'); } catch { savedLayout = null; }
-  state.layout = normalizeLayout(savedLayout);
-  applyLayout(state.layout);
-  indexRooms();
-  const lights = saved?.lights?.length ? saved.lights : DEFAULT_LIGHTS.map((l) => ({ ...l, ...DEFAULT_LIGHT_STATE }));
-  state.lights = withDerived(relocateLights(lights.map((l) => ({ ...l, fx: l.fx ?? l.x, fy: l.fy ?? l.y })), ROOMS).lights);
-  state.path = saved?.path in PATHS ? saved.path : state.settings.defaultPath;
-  state.gatewayOnline = saved?.gatewayOnline ?? true;
+  state.uid = createAuth().currentUser()?.id ?? 'guest';
+  useHome(restoreHome(readJson(homeKey(state.uid)), {
+    userId: state.uid,
+    legacy: { main: readJson(STORAGE_KEY), layout: readJson(LAYOUT_KEY) }
+  }));
 }
 
-function save() {  // Ghi đèn, đường truyền, gateway, cài đặt vào localStorage
+function useHome(home) {  // Nạp một "ngôi nhà" (sơ đồ, đèn, cảnh, tiến độ) vào state
+  state.setup = home.setup;
+  state.scenes = home.scenes;
+  state.layout = home.layout;
+  applyLayout(state.layout);
+  indexRooms();
+  state.lights = withDerived(relocateLights(home.lights.map((l) => ({ ...l, fx: l.fx ?? l.x, fy: l.fy ?? l.y })), ROOMS).lights);
+  state.path = home.path in PATHS ? home.path : state.settings.defaultPath;
+  state.gatewayOnline = home.gatewayOnline ?? true;
+  state.appliedScene = null;
+}
+
+function save() {  // Ghi nhà của tài khoản + cài đặt vào localStorage
   try {
-    const lights = state.lights.map(({ hops, rssi, ping, lastPacket, identifyUntil, ...rest }) => rest);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lights, path: state.path, gatewayOnline: state.gatewayOnline }));
+    localStorage.setItem(homeKey(state.uid), JSON.stringify(serializeHome(state)));
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(state.layout));
   } catch {
-    /* localStorage có thể bị chặn — demo vẫn chạy bình thường */
+    toast('Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn (ảnh bản vẽ quá lớn?)');
   }
 }
 
@@ -132,6 +145,7 @@ function applyTheme() {  // Gắn data-theme lên <html>, đổi icon, màu than
   $('#theme-text').textContent = isDark ? 'Tối' : 'Sáng';
   $('meta[name="theme-color"]').setAttribute('content', isDark ? '#0E1116' : '#F8FAFC');
   document.documentElement.classList.toggle('no-motion', !state.settings.animations);
+  views.native?.render();  // app Android: thanh trạng thái đổi màu theo
 }
 
 function toggleTheme() {  // Đảo sáng / tối từ nút trên thanh trên
@@ -274,6 +288,7 @@ function setRoom(roomId, patch, { ack = true } = {}) {  // Đổi cả phòng b�
 }
 
 function setAllLights(on) {  // Bật / tắt cả nhà bằng 1 gói tới group 0xC000
+  if (!state.lights.length) { toast('Nhà chưa có đèn — bấm “+ Thêm đèn” để thêm'); return; }
   state.lights.forEach((l) => { l.on = on; });
   const { entry } = transmit({
     bytes: encodeOnOffSet({ on, tid: nextTid(), ack: false }),
@@ -286,10 +301,15 @@ function setAllLights(on) {  // Bật / tắt cả nhà bằng 1 gói tới grou
   toast(on ? 'Đã bật toàn bộ đèn trong nhà' : 'Đã tắt toàn bộ đèn trong nhà');
 }
 
-function recallScene(sceneId, scope) {  // Gọi cảnh cho cả nhà hoặc một phòng (Scene Recall)
-  const scene = SCENES.find((s) => s.id === sceneId);
-  const lights = scope === 'all' ? state.lights : roomLights(scope);
-  if (!scene || lights.length === 0) return;
+function recallScene(sceneId, scope = 'all') {  // Gọi cảnh cho cả nhà hoặc một phòng (Scene Recall)
+  const scene = state.scenes.find((sc) => sc.id === sceneId);
+  if (!scene) return;
+  if (scope !== 'all' && !roomById.has(scope)) scope = 'all';
+  const lights = sceneTargets(scene, state.lights, scope);
+  if (lights.length === 0) {
+    toast(state.lights.length ? `Cảnh “${scene.name}” không có đèn trong phạm vi này` : 'Nhà chưa có đèn — thêm đèn trước khi dùng cảnh');
+    return;
+  }
   lights.forEach((l) => Object.assign(l, scene.off
     ? { on: false }
     : { on: true, kelvin: scene.kelvin, lightness: scene.lightness }));
@@ -298,6 +318,13 @@ function recallScene(sceneId, scope) {  // Gọi cảnh cho cả nhà hoặc m�
   state.appliedScene = sceneId;
   refresh();
   toast(`Cảnh “${scene.name}” → ${lights.length} đèn · ${result.total} ms`);
+}
+
+function saveScenes(list) {  // Lưu danh sách cảnh sau khi tạo / sửa / xoá
+  state.scenes = list;
+  if (!list.some((sc) => sc.id === state.appliedScene)) state.appliedScene = null;
+  save();
+  views.scenes?.render();
 }
 
 // ---------------------------------------------------------------- Quản lý thiết bị
@@ -418,7 +445,7 @@ function refresh() {  // Lưu rồi vẽ lại những gì đang hiện trên m�
   updateHome();
   if (state.openLightId) updateSheet();
   if (state.view === 'home') updateFloorplan();
-  if (state.view === 'scenes') updateScenes();
+  if (state.view === 'scenes') views.scenes?.update();
   if (state.view === 'mesh') { updateTopology(); renderNodeTable(); }
   if (state.view === 'devices') views.devices?.render();
 }
@@ -441,7 +468,8 @@ function setView(view) {  // Chuyển màn hình: đổi class is-active và v�
     buildFloorplan();
     if (state.fpOptions.mode === '3d') setFloorplanMode('3d', { quiet: true });
   }
-  if (view === 'scenes') updateScenes();
+  if (view === 'scenes') views.scenes?.render();
+  if (view === 'home') views.setup?.render();
   if (view === 'mesh') { buildTopology(); renderMeshStats(); renderNodeTable(); }
   if (view === 'log') renderLog();
   if (view === 'devices') views.devices?.render();
@@ -680,7 +708,7 @@ function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo t�
       <g class="room-zone" data-fp-room="${r.id}">
         <rect class="room-tag-bg" x="${b.x + 2}" y="${b.y + 2}" width="${tw}" height="${tall ? 7.2 : 4.6}" />
         <text class="room-tag-text" x="${b.x + 2 + tw / 2}" y="${b.y + 5.2}">${r.icon} ${escapeHtml(r.name)}</text>
-        ${tall ? `<text class="room-tag-area" x="${b.x + 2 + tw / 2}" y="${b.y + 8.2}">${areaText(b)} · ${roomLights(r.id).length} đèn</text>` : ''}
+        ${tall ? `<text class="room-tag-area" x="${b.x + 2 + tw / 2}" y="${b.y + 8.2}">${areaText(b, unitOf(state.layout))} · ${roomLights(r.id).length} đèn</text>` : ''}
       </g>`;
   }).join('');
 
@@ -725,6 +753,7 @@ function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo t�
     <!-- Phòng tối dần khi tắt đèn -->
     ${ROOMS.map((r) => { const z = roomZone(r); return `<rect class="fp-shade" data-shade="${r.id}" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" />`; }).join('')}
     ${state.editing ? '<rect class="ed-grid" x="4" y="4" width="92" height="92" fill="url(#fp-grid)" />' : ''}
+    ${planImage()}
     <!-- Tường: cạnh của từng phòng (cạnh chung chỉ vẽ 1 lần) + tường bao -->
     ${wallsOf(ROOMS).map(([x1, y1, x2, y2]) => `<line class="fp-inner-wall" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`).join('')}
     ${(() => { const o = bboxOf(ROOMS); return `<rect class="fp-outer-wall" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="1" />`; })()}
@@ -735,9 +764,29 @@ function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo t�
     ${gw}
     ${editorLayer()}
     ${fixtures}
+    ${planImageHandles()}
   `;
 
   updateFloorplan();
+}
+
+// Ảnh bản vẽ của khách (chỉ hiện khi Sửa sơ đồ): nằm dưới tường, vừa khung vẽ 4–96.
+function planImage() {
+  const bg = state.layout.background;
+  if (!state.editing || !bg) return '';
+  const b = bgBox(bg);
+  return `<image class="fp-plan-image" href="${bg.src}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" preserveAspectRatio="none" opacity="${bg.opacity}" />`;
+}
+
+// Khung kéo ảnh (chế độ Chỉnh ảnh): kéo trong khung để dời, kéo ô góc để phóng to / thu nhỏ.
+function planImageHandles() {
+  const bg = state.layout.background;
+  if (!state.editing || !state.bgAdjust || !bg) return '';
+  const b = bgBox(bg);
+  return `<g class="bg-adjust">
+    <rect class="bg-frame" data-bg-move x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}"><title>Kéo để dời ảnh</title></rect>
+    ${edgeHandles(b, 'data-bg-edge', true)}
+  </g>`;
 }
 
 // Vùng sàn của phòng = đúng hình chữ nhật người dùng vẽ.
@@ -945,6 +994,7 @@ function commitLayout(next, { record = true, before = null } = {}) {
     l.lastPacket = entry;
   });
   if (state.selectedRoom && !roomById.has(state.selectedRoom)) state.selectedRoom = null;
+  state.scenes = pruneSceneRooms(state.scenes, ROOMS.map((r) => r.id));
   rebuildAll();
   if (state.view !== 'home') buildFloorplan();
   invalidate3D();
@@ -972,10 +1022,44 @@ function editorLayer() {  // Lớp chỉnh sửa trên SVG: khung phòng kéo đ
     const b = r.bounds;
     return `<g class="ed-room${r.id === state.selectedRoom ? ' is-selected' : ''}" data-ed-room="${r.id}">
       <rect class="ed-room-rect" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" />
-      <text class="ed-size" x="${b.x + b.w / 2}" y="${b.y + b.h - 2.2}">${sizeText(b)}</text>
-      <rect class="ed-handle" data-ed-resize="${r.id}" x="${b.x + b.w - 4.5}" y="${b.y + b.h - 4.5}" width="4" height="4" rx="0.8"><title>Kéo để đổi kích thước</title></rect>
+      <text class="ed-size" x="${b.x + b.w / 2}" y="${b.y + b.h - 2.2}">${sizeText(b, unitOf(state.layout))}</text>
+      ${edgeHandles(b, `data-room="${r.id}"`, r.id === state.selectedRoom)}
     </g>`;
   }).join('');
+}
+
+// 4 cạnh + 4 góc kéo được để đổi cỡ. Cạnh: dải trong suốt dày 4 đơn vị (dễ chạm trên điện thoại);
+// góc: ô vuông. Khung đang chọn hiện thêm vạch giữa mỗi cạnh cho dễ thấy.
+const EDGE_T = 4;
+function edgeHandles(b, attr, showBars) {
+  const { x, y, w, h } = b;
+  const c = Math.min(EDGE_T, w / 3, h / 3);
+  const bands = [
+    ['n', x + c, y - EDGE_T / 2, w - 2 * c, EDGE_T], ['s', x + c, y + h - EDGE_T / 2, w - 2 * c, EDGE_T],
+    ['w', x - EDGE_T / 2, y + c, EDGE_T, h - 2 * c], ['e', x + w - EDGE_T / 2, y + c, EDGE_T, h - 2 * c]
+  ].map(([e, bx, by, bw, bh]) => `<rect class="ed-edge h-${e}" data-edge="${e}" ${attr} x="${bx}" y="${by}" width="${bw}" height="${bh}"><title>Kéo để đổi kích thước</title></rect>`);
+  const bars = showBars ? [
+    ['n', x + w / 2 - 4, y - 0.8, 8, 1.6], ['s', x + w / 2 - 4, y + h - 0.8, 8, 1.6],
+    ['w', x - 0.8, y + h / 2 - 4, 1.6, 8], ['e', x + w - 0.8, y + h / 2 - 4, 1.6, 8]
+  ].map(([e, bx, by, bw, bh]) => `<rect class="ed-bar h-${e}" data-edge="${e}" ${attr} x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="0.8" />`) : [];
+  const s = 3.2;
+  const corners = [['nw', x, y], ['ne', x + w, y], ['sw', x, y + h], ['se', x + w, y + h]]
+    .map(([e, cx, cy]) => `<rect class="ed-handle h-${e}" data-edge="${e}" ${attr}${e === 'se' && attr.startsWith('data-room') ? ` data-ed-resize="${attr.slice(11, -1)}"` : ''} x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" rx="0.7"><title>Kéo để đổi kích thước</title></rect>`);
+  return [...bands, ...bars, ...corners].join('');
+}
+
+// Chỗ nhiều phòng chung tường / chung góc, các dải kéo chồng lên nhau: ưu tiên phòng đang chứa ngón tay,
+// cạnh nào gần điểm chạm thì kéo cạnh đó. Điểm nằm ngoài mọi phòng → theo dải được chạm.
+function pickEdge(p, el) {
+  const room = roomAt(ROOMS, p.x, p.y);
+  if (room) {
+    const b = room.bounds;
+    const t = EDGE_T / 2 + 0.6;
+    const edges = (Math.abs(p.y - b.y) <= t ? 'n' : Math.abs(p.y - b.y - b.h) <= t ? 's' : '')
+      + (Math.abs(p.x - b.x) <= t ? 'w' : Math.abs(p.x - b.x - b.w) <= t ? 'e' : '');
+    if (edges) return { id: room.id, edges };
+  }
+  return { id: el.dataset.room, edges: el.dataset.edge };
 }
 
 function svgPoint(e) {  // Toạ độ chuột → toạ độ sơ đồ (0–100)
@@ -992,7 +1076,9 @@ function renderRoomForm() {  // Ô sửa tên / loại / xoá của phòng đang
   if (!r) return;
   if (document.activeElement !== $('#fp-room-name')) $('#fp-room-name').value = r.name;
   $('#fp-room-type').value = r.type;
-  $('#fp-room-size').textContent = `${sizeText(r.bounds)} · ${areaText(r.bounds)} · ${roomLights(r.id).length} đèn`;
+  const unit = unitOf(state.layout);
+  $('#fp-room-size').textContent = `${sizeText(r.bounds, unit)} · ${areaText(r.bounds, unit)} · ${roomLights(r.id).length} đèn`;
+  if (document.activeElement !== $('#fp-room-real')) $('#fp-room-real').value = (r.bounds.w * unit).toFixed(1);
 }
 
 function renderEditor() {  // Thanh công cụ Sửa sơ đồ
@@ -1001,6 +1087,15 @@ function renderEditor() {  // Thanh công cụ Sửa sơ đồ
   $('#floorplan-svg').classList.toggle('is-editing', state.editing);
   $('#fp-undo').disabled = !layoutHistory.canUndo;
   $('#fp-redo').disabled = !layoutHistory.canRedo;
+  const bg = state.layout.background;
+  if (!bg) state.bgAdjust = false;
+  $('#fp-bg-tools').hidden = !bg;
+  $('#fp-bg-adjust').setAttribute('aria-pressed', String(state.bgAdjust));
+  $('#fp-bg-adjust').textContent = state.bgAdjust ? '✓ Xong chỉnh ảnh' : '✥ Chỉnh ảnh';
+  $('#floorplan-svg').classList.toggle('is-bg-adjust', state.bgAdjust);
+  $('#fp-bg-pick').textContent = bg ? '🖼 Đổi ảnh' : '🖼 Ảnh bản vẽ';
+  $('#floorplan-svg').classList.toggle('has-plan', !!bg && state.editing);
+  if (bg && document.activeElement !== $('#fp-bg-opacity')) $('#fp-bg-opacity').value = Math.round(bg.opacity * 100);
   renderRoomForm();
 }
 
@@ -1011,14 +1106,18 @@ function selectRoom(id) {
 }
 
 function setEditing(on) {  // Bật / tắt chế độ Sửa sơ đồ (luôn ở bản 2D)
+  const was = state.editing;
   state.editing = on;
+  if (!on) state.bgAdjust = false;
   if (on && state.fpOptions.mode === '3d') setFloorplanMode('2d', { quiet: true });
   if (!on) state.selectedRoom = null;
   buildFloorplan();
   renderEditor();
   $('#fp-hint').textContent = on
-    ? '✏️ Kéo phòng để di chuyển, kéo ô vuông ở góc để đổi kích thước, kéo đèn tới chỗ mới. Bấm vào phòng để đổi tên, loại hoặc xoá.'
+    ? '✏️ Kéo phòng để di chuyển, kéo cạnh hoặc góc phòng để đổi kích thước, kéo đèn tới chỗ mới. Bấm vào phòng để đổi tên, loại hoặc xoá.'
     : '💡 Bấm vào đèn để bật/tắt, bấm tên phòng để chỉnh cả phòng.';
+  if (was && !on) views.setup?.afterEdit();  // khách mới: vẽ xong sơ đồ → sang bước thêm đèn
+  views.setup?.render();
 }
 
 function placeLight(id, before) {  // Thả đèn: gán phòng theo vị trí, kéo vào trong phòng
@@ -1061,13 +1160,59 @@ function openTemplates() {  // Hộp chọn mẫu nhà
 
 function applyTemplate(id) {
   $('#template-dialog').close();
-  commitLayout(fromTemplate(id));
+  const next = fromTemplate(id);
+  const { background } = state.layout;  // giữ ảnh bản vẽ đã tải (vẽ mẫu đè lên ảnh)
+  commitLayout(background ? { ...next, background } : next);
   state.selectedRoom = null;
   toast(`Đã dùng mẫu “${TEMPLATES[id].label}”. Bấm ✏️ Sửa sơ đồ để chỉnh theo nhà bạn.`);
-  if (id === 'blank' || !state.editing) {
+  if (id === 'blank' || state.setup !== 'done' || !state.editing) {
     setView('home');
-    if (id === 'blank') setEditing(true);
+    if (id === 'blank' || state.setup !== 'done') setEditing(true);  // khách mới: chỉnh mẫu cho khớp nhà thật
   }
+}
+
+// Ảnh bản vẽ: thu nhỏ còn tối đa 1600 px, nén JPEG rồi lưu thẳng trong sơ đồ (không gửi đi đâu).
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) { reject(new Error('type')); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#ffffff';  // ảnh PNG nền trong suốt → nền trắng như giấy
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.82;
+      let data = canvas.toDataURL('image/jpeg', quality);
+      while (data.length > 1_800_000 && quality > 0.3) { quality -= 0.15; data = canvas.toDataURL('image/jpeg', quality); }
+      resolve({ src: data, ratio: canvas.width / canvas.height });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+async function usePlanImage(file) {  // Đặt ảnh bản vẽ làm nền rồi mở chế độ Sửa sơ đồ
+  let img;
+  try {
+    img = await readImage(file);
+  } catch {
+    toast('Không đọc được ảnh — hãy chọn ảnh PNG hoặc JPG');
+    return false;
+  }
+  const { box, ...old } = state.layout.background ?? {};  // ảnh mới: vị trí về vừa khung
+  const next = setBackground({ ...state.layout, background: old.src ? old : undefined }, { src: img.src, ratio: img.ratio, opacity: old.opacity ?? 0.5 });
+  if (!next) { toast('Ảnh quá lớn, hãy chụp lại với độ phân giải thấp hơn'); return false; }
+  commitLayout(next);
+  setView('home');
+  if (!state.editing) setEditing(true);
+  toast('Đã tải ảnh bản vẽ. Kéo phòng và góc phòng cho khớp với ảnh.');
+  return true;
 }
 
 function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
@@ -1078,10 +1223,19 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
   svg.addEventListener('pointerdown', (e) => {
     if (!state.editing || e.button > 0) return;
     const p = svgPoint(e);
-    const resize = e.target.closest('[data-ed-resize]');
+    if (state.bgAdjust) {  // chế độ Chỉnh ảnh: chỉ kéo ảnh, phòng và đèn đứng yên
+      const edge = e.target.closest('[data-bg-edge]');
+      const kind = edge ? 'bg-resize' : e.target.closest('[data-bg-move]') ? 'bg-move' : null;
+      if (!kind) return;
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      drag = { kind, edges: edge?.dataset.edge, x0: p.x, y0: p.y, moved: false, base: state.layout, before: snapshot() };
+      return;
+    }
+    const resize = e.target.closest('[data-edge][data-room]');
     const light = e.target.closest('[data-fp-light]');
     const room = e.target.closest('[data-ed-room]');
-    if (resize) drag = { kind: 'resize', id: resize.dataset.edResize };
+    if (resize) drag = { kind: 'resize', ...pickEdge(p, resize) };
     else if (light) drag = { kind: 'light', id: light.dataset.fpLight };
     else if (room) drag = { kind: 'room', id: room.dataset.edRoom };
     else { selectRoom(null); return; }
@@ -1101,6 +1255,13 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
     const dy = p.y - drag.y0;
     if (!drag.moved && Math.hypot(dx, dy) < 1) return;
     drag.moved = true;
+    if (drag.kind === 'bg-move' || drag.kind === 'bg-resize') {
+      state.layout = drag.kind === 'bg-move'
+        ? moveBackground(drag.base, dx, dy)
+        : resizeBackgroundEdges(drag.base, drag.edges, dx, dy);
+      buildFloorplan();
+      return;
+    }
     if (drag.kind === 'light') {
       const l = lightById(drag.id);
       const s0 = drag.lights0.find((x) => x.id === drag.id);
@@ -1109,10 +1270,9 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
       buildFloorplan();
       return;
     }
-    const r0 = drag.base.rooms.find((r) => r.id === drag.id);
     const next = drag.kind === 'room'
       ? moveRoom(drag.base, drag.id, dx, dy)
-      : resizeRoom(drag.base, drag.id, r0.bounds.w + dx, r0.bounds.h + dy);
+      : resizeRoomEdges(drag.base, drag.id, drag.edges, dx, dy);
     svg.classList.toggle('ed-blocked', !next);  // chạm phòng khác / ra ngoài khung → đứng yên, viền đỏ
     if (!next) return;
     state.layout = next;
@@ -1137,6 +1297,7 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
     drag = null;
     svg.classList.remove('ed-blocked');
     if (!d.moved) { buildFloorplan(); renderRoomForm(); return; }
+    if (d.kind.startsWith('bg-')) { commitLayout(state.layout, { before: d.before }); return; }
     if (d.kind === 'light') placeLight(d.id, d.before);
     else commitLayout(state.layout, { before: d.before });
   };
@@ -1145,6 +1306,42 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
 
   $('#fp-edit').addEventListener('click', () => setEditing(true));
   $('#fp-done').addEventListener('click', () => { setEditing(false); toast('Đã lưu sơ đồ nhà'); });
+  $('#fp-bg-pick').addEventListener('click', () => $('#fp-bg-file').click());
+  $('#fp-bg-file').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) await usePlanImage(file);
+  });
+  $('#fp-bg-opacity').addEventListener('input', (e) => {  // kéo: đổi ngay trên sơ đồ, thả: lưu
+    const img = $('#floorplan-svg .fp-plan-image');
+    if (img) img.setAttribute('opacity', e.target.value / 100);
+  });
+  $('#fp-bg-opacity').addEventListener('change', (e) => {
+    const next = setBackground(state.layout, { opacity: e.target.value / 100 });
+    if (next) commitLayout(next);
+  });
+  $('#fp-bg-adjust').addEventListener('click', () => {
+    state.bgAdjust = !state.bgAdjust;
+    if (state.bgAdjust) state.selectedRoom = null;
+    buildFloorplan();
+    renderEditor();
+    if (state.bgAdjust) toast('Kéo ảnh để dời, kéo cạnh hoặc góc ảnh để phóng to / thu nhỏ cho khớp phòng');
+  });
+  const bgStep = (next) => { if (next) commitLayout(next); };
+  $('#fp-bg-bigger').addEventListener('click', () => bgStep(scaleBackground(state.layout, 1.1)));
+  $('#fp-bg-smaller').addEventListener('click', () => bgStep(scaleBackground(state.layout, 1 / 1.1)));
+  $('#fp-bg-fit').addEventListener('click', () => bgStep(fitBackground(state.layout)));
+  $('#fp-bg-remove').addEventListener('click', () => {
+    commitLayout(setBackground(state.layout, null));
+    toast('Đã bỏ ảnh bản vẽ (hoàn tác được)');
+  });
+  $('#fp-room-scale').addEventListener('click', () => {
+    const r = roomById.get(state.selectedRoom);
+    const next = r && setScale(state.layout, r.id, $('#fp-room-real').value);
+    if (!next) { toast('Nhập chiều rộng thật hợp lệ (ví dụ 4,2)'); return; }
+    commitLayout(next);
+    toast(`Đã đặt tỉ lệ: ${r.name} rộng ${sizeText(r.bounds, unitOf(next)).split(' × ')[0]} m — mọi phòng tính lại theo tỉ lệ này`);
+  });
   $('#fp-undo').addEventListener('click', undoLayout);
   $('#fp-redo').addEventListener('click', redoLayout);
   $('#fp-templates').addEventListener('click', openTemplates);
@@ -1298,29 +1495,7 @@ function bindSheet() {  // Gắn sự kiện hộp chi tiết đèn
   });
 }
 
-// ---------------------------------------------------------------- 4. Scenes
-
-function buildScenes() {  // Dựng thẻ cảnh và ô phạm vi
-  $('#scene-scope').innerHTML = `<option value="all">Toàn nhà (${formatAddress(ADDRESS.GROUP_ALL_LIGHTS)})</option>` +
-    ROOMS.map((r) => `<option value="${r.id}">${r.name} (${formatAddress(r.group)})</option>`).join('');
-
-  $('#scene-grid').innerHTML = SCENES.map((s) => `
-    <button type="button" class="scene" data-scene="${s.id}" style="--c:${kelvinToHex(s.kelvin)};--o:${s.off ? 0.08 : 0.2 + s.lightness / 200}">
-      <span class="scene-icon" aria-hidden="true">${s.icon}</span>
-      <h3>${s.name}</h3>
-      <p>${s.desc}</p>
-      <span class="scene-spec">${s.off ? 'OFF' : `${s.kelvin}K · ${s.lightness}%`} · Scene #${s.id}</span>
-    </button>`).join('');
-
-  $('#scene-grid').addEventListener('click', (e) => {
-    const card = e.target.closest('[data-scene]');
-    if (card) recallScene(Number(card.dataset.scene), $('#scene-scope').value);
-  });
-}
-
-function updateScenes() {  // Tô cảnh đang áp dụng
-  $$('#scene-grid .scene').forEach((el) => el.classList.toggle('is-applied', Number(el.dataset.scene) === state.appliedScene));
-}
+// ---------------------------------------------------------------- 4. Scenes: xem js/ui/scenes.js
 
 // ---------------------------------------------------------------- 5. Mesh & Jitter Simulation
 
@@ -1578,7 +1753,7 @@ function bindMesh() {  // Gắn sự kiện màn hình Mesh
 function apiContext() {  // Các hàm điều khiển cho js/api.js gọi
   return {
     state, lightById, roomLights, setLight, setRoom, recallScene, latencyStats,
-    SCENES, NEW_DEVICE_CANDIDATES, quickProvision, removeLight, identifyLight
+    get SCENES() { return state.scenes; }, NEW_DEVICE_CANDIDATES, quickProvision, removeLight, identifyLight
   };
 }
 
@@ -1750,23 +1925,31 @@ function replaceLights(lights) {  // Thay toàn bộ đèn (khôi phục từ fi
   rebuildAll();
 }
 
-function resetAll() {  // Xoá hết về mặc định
+function resetAll() {  // Xoá nhà của tài khoản này về ban đầu (demo → nhà mẫu, khách → nhà trống)
   try {
-    [STORAGE_KEY, SETTINGS_KEY, THEME_KEY, LAYOUT_KEY].forEach((k) => localStorage.removeItem(k));
+    [homeKey(state.uid), SETTINGS_KEY, THEME_KEY].forEach((k) => localStorage.removeItem(k));
   } catch { /* bỏ qua */ }
   layoutHistory.clear();
-  state.layout = fromTemplate('demo');
-  applyLayout(state.layout);
-  indexRooms();
-  invalidate3D();
+  if (state.editing) setEditing(false);
   state.settings = sanitizeSettings(null);
-  state.path = state.settings.defaultPath;
-  state.gatewayOnline = true;
+  useHome(restoreHome(null, { userId: state.uid }));
+  invalidate3D();
   clearMetrics();
-  replaceLights(DEFAULT_LIGHTS.map((l) => ({ ...l, ...DEFAULT_LIGHT_STATE })));
+  rebuildAll();
+  views.scenes?.render();
+  views.setup?.render();
   applyTheme();
   renderPathControl();
   renderGateway();
+}
+
+function useDemoHome() {  // "Xem thử nhà mẫu": nạp nhà mẫu 8 đèn vào tài khoản này
+  layoutHistory.clear();
+  useHome(demoHome());
+  invalidate3D();
+  rebuildAll();
+  views.scenes?.render();
+  views.setup?.render();
 }
 
 function context() {  // Gói các hàm / dữ liệu app.js cho module js/ui/ dùng (tránh import vòng)
@@ -1775,7 +1958,8 @@ function context() {  // Gói các hàm / dữ liệu app.js cho module js/ui/ d
     lightById, roomLights, roomById, setLight, setRoom, recallScene, checkGateway,
     identifyLight, paintIdentify, renameLight, moveLight, removeLight, openProvisioning,
     refresh, rebuildAll, replaceLights, replaceLayout, openTemplates, resetAll, clearMetrics, updateSettings,
-    confirmAsk, copyText, downloadJson, latencyClass, effectivePath, showWelcome, setView
+    confirmAsk, copyText, downloadJson, latencyClass, effectivePath, showWelcome, setView,
+    saveScenes, quickProvision, setEditing, usePlanImage, applyTemplate, useDemoHome, save
   };
 }
 
@@ -1827,18 +2011,22 @@ function init() {  // Chạy một lần khi trang mở
   views.devices = mountDevices(ctx);
   views.settings = mountSettings(ctx);
   mountAccount(ctx);  // Avatar + thẻ Tài khoản (đăng xuất, đổi mật khẩu)
+  views.scenes = mountScenes(ctx);  // Cảnh: chọn, tạo, sửa, xoá
+  views.setup = mountSetup(ctx);    // Khách mới: tạo sơ đồ → thêm đèn
+  views.native = mountNative(ctx);  // App Android: nút Back, thanh trạng thái, rung
 
   buildHome();
-  buildScenes();
   renderPathControl();
   renderLatencyPill();
   renderGateway();
 
   const params = new URLSearchParams(location.search);
   setView(params.get('view') || 'home');
-  if (!readStorage(WELCOME_KEY) && !params.has('nowelcome')) showWelcome();
+  if (state.setup !== 'done') {  // khách mới đã có thẻ hướng dẫn 3 bước → không cần hộp chào mừng nữa
+    try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* bỏ qua */ }
+  } else if (!readStorage(WELCOME_KEY) && !params.has('nowelcome')) showWelcome();
 
-  if ('serviceWorker' in navigator && window.isSecureContext) {
+  if ('serviceWorker' in navigator && window.isSecureContext && !isNativeApp()) {  // app Android đã có sẵn file, không cần SW
     navigator.serviceWorker.register('sw.js').catch(() => { /* chạy được cả khi không có SW */ });
   }
 }

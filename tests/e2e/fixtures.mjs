@@ -60,4 +60,23 @@ export async function dragOnMap(page, from, to) {  // Kéo chuột từ điểm 
   await page.mouse.up();
 }
 
+// Đăng ký tài khoản mới (vào thẳng app, nhà trống).
+export async function registerUser(page, { name = 'Khách Hàng Mới', email = 'khach@vidu.vn', password = 'KhachHang2026' } = {}) {
+  await page.goto('login.html#register');
+  const f = page.locator('#pane-register');
+  await f.locator('[name=name]').fill(name);
+  await f.locator('[name=email]').fill(email);
+  await f.locator('[name=password]').fill(password);
+  await f.locator('[name=confirm]').fill(password);
+  await f.getByRole('button', { name: 'Tạo tài khoản' }).click();
+  await expect(page).toHaveURL(/index\.html/);
+  await expect(page.locator('#account-btn')).toBeVisible();
+}
+
+// Ảnh PNG nhỏ (bản vẽ giả) để thử chức năng tải ảnh.
+export const PLAN_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAJElEQVR42mP8z8DwnwEJMDKgAkYGJIBTAqYAk4QMDAwMDAwAAJhGBf0LsBJ2AAAAAElFTkSuQmCC',
+  'base64'
+);
+
 export const roomNames = (page) => page.locator('#rooms .room-card h3').allTextContents();

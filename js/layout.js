@@ -13,6 +13,9 @@ export const MIN_SIZE = 12;        // phòng nhỏ nhất 1,2 m
 export const CANVAS = Object.freeze({ min: 4, max: 96 });  // vùng được vẽ
 export const MAX_ROOMS = 12;
 export const MAX_NAME = 30;
+export const UNIT_RANGE = Object.freeze({ min: 0.02, max: 0.5 });  // tỉ lệ hợp lệ (m / đơn vị)
+export const MAX_BACKGROUND_CHARS = 2_500_000;  // ảnh bản vẽ (data URL) tối đa ~1,8 MB
+const BG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 
 // Loại phòng: tên mặc định, biểu tượng, sàn, kiểu sáng gợi ý.
 export const ROOM_TYPES = Object.freeze({
@@ -152,9 +155,10 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 // Tên phòng do người dùng gõ: bỏ ký tự HTML để chèn an toàn vào giao diện.
 export const cleanName = (s) => String(s ?? '').replace(/[<>"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 export const snap = (v) => Math.round(v / GRID) * GRID;  // Bắt lưới
-export const roomArea = (b) => Math.round(b.w * b.h * UNIT_M * UNIT_M * 10) / 10;  // m², 1 chữ số thập phân
-export const areaText = (b) => `${String(roomArea(b)).replace('.', ',')} m²`;  // "2,9 m²"
-export const sizeText = (b) => `${(b.w * UNIT_M).toFixed(1).replace('.', ',')} × ${(b.h * UNIT_M).toFixed(1).replace('.', ',')} m`;
+// unit: số mét của 1 đơn vị sơ đồ (mặc định 0,1 m; đổi được bằng "Đặt tỉ lệ" theo ảnh bản vẽ).
+export const roomArea = (b, unit = UNIT_M) => Math.round(b.w * b.h * unit * unit * 10) / 10;  // m², 1 chữ số thập phân
+export const areaText = (b, unit = UNIT_M) => `${String(roomArea(b, unit)).replace('.', ',')} m²`;  // "2,9 m²"
+export const sizeText = (b, unit = UNIT_M) => `${(b.w * unit).toFixed(1).replace('.', ',')} × ${(b.h * unit).toFixed(1).replace('.', ',')} m`;
 
 export function overlaps(a, b) {  // Hai phòng chồng lên nhau (chạm cạnh thì không tính)
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -276,19 +280,22 @@ export function normalizeLayout(raw) {
   const furniture = Array.isArray(raw.furniture) ? raw.furniture.filter((f) => ids.has(f?.room)) : [];
   const box = bboxOf(rooms);
   const gw = raw.gateway && Number.isFinite(raw.gateway.x) && Number.isFinite(raw.gateway.y) ? raw.gateway : null;
+  const background = cleanBackground(raw.background);
   return {
     version: 1,
     template: raw.template ?? 'custom',
     rooms,
     furniture,
+    ...(background ? { background } : {}),
+    ...(cleanUnit(raw.unitM) !== UNIT_M ? { unitM: cleanUnit(raw.unitM) } : {}),
     gateway: gw ? { x: Math.min(CANVAS.max, Math.max(CANVAS.min, gw.x)), y: Math.min(CANVAS.max, Math.max(CANVAS.min, gw.y)) } : { x: snap(box.x + box.w / 2), y: snap(box.y + box.h / 2) }
   };
 }
 
 // Thông tin tính thêm cho giao diện: diện tích, biểu tượng, sàn, vị trí nhãn.
-export function deriveRoom(r) {
+export function deriveRoom(r, unit = UNIT_M) {
   const t = ROOM_TYPES[r.type] ?? ROOM_TYPES.living;
-  return { ...r, icon: t.icon, floor: t.floor, area: roomArea(r.bounds), labelPos: { x: r.bounds.x + r.bounds.w / 2, y: r.bounds.y + 7 } };
+  return { ...r, icon: t.icon, floor: t.floor, area: roomArea(r.bounds, unit), labelPos: { x: r.bounds.x + r.bounds.w / 2, y: r.bounds.y + 7 } };
 }
 
 const commit = (layout, rooms, furniture = layout.furniture) => {  // Bản sao mới nếu hợp lệ, không thì null
@@ -311,6 +318,25 @@ export function resizeRoom(layout, id, w, h) {  // Đổi kích thước (kéo g
   const room = layout.rooms.find((r) => r.id === id);
   if (!room) return null;
   const bounds = { ...room.bounds, w: Math.max(MIN_SIZE, snap(w)), h: Math.max(MIN_SIZE, snap(h)) };
+  const rooms = layout.rooms.map((r) => (r.id === id ? { ...r, bounds } : r));
+  const furniture = layout.furniture.filter((f) => f.room !== id
+    || (f.x >= bounds.x && f.y >= bounds.y && f.x + f.w <= bounds.x + bounds.w && f.y + f.h <= bounds.y + bounds.h));
+  return commit(layout, rooms, furniture);
+}
+
+// Kéo cạnh / góc: edges gồm n (trên), s (dưới), w (trái), e (phải), ví dụ "w", "se".
+// Cạnh được kéo bắt lưới, cạnh đối diện đứng yên; nhỏ hơn 1,2 m thì dừng ở 1,2 m. Chồng phòng / ra ngoài khung → null.
+export function resizeRoomEdges(layout, id, edges, dx, dy) {
+  const room = layout.rooms.find((r) => r.id === id);
+  if (!room || !/^[nswe]{1,2}$/.test(edges)) return null;
+  const b = room.bounds;
+  let [x0, y0, x1, y1] = [b.x, b.y, b.x + b.w, b.y + b.h];
+  if (edges.includes('w')) x0 = Math.min(snap(x0 + dx), x1 - MIN_SIZE);
+  if (edges.includes('e')) x1 = Math.max(snap(x1 + dx), x0 + MIN_SIZE);
+  if (edges.includes('n')) y0 = Math.min(snap(y0 + dy), y1 - MIN_SIZE);
+  if (edges.includes('s')) y1 = Math.max(snap(y1 + dy), y0 + MIN_SIZE);
+  const bounds = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  if (bounds.x === b.x && bounds.y === b.y && bounds.w === b.w && bounds.h === b.h) return layout;
   const rooms = layout.rooms.map((r) => (r.id === id ? { ...r, bounds } : r));
   const furniture = layout.furniture.filter((f) => f.room !== id
     || (f.x >= bounds.x && f.y >= bounds.y && f.x + f.w <= bounds.x + bounds.w && f.y + f.h <= bounds.y + bounds.h));
@@ -373,6 +399,101 @@ export function relocateLights(lights, rooms) {
     return { ...l, room: target.id, fx: p.x, fy: p.y };
   });
   return { lights: out, moved };
+}
+
+// ---- Ảnh bản vẽ làm nền + tỉ lệ thật
+
+export function cleanUnit(v) {  // Tỉ lệ hợp lệ, không thì mặc định 0,1 m
+  const n = Number(v);
+  return Number.isFinite(n) && n >= UNIT_RANGE.min && n <= UNIT_RANGE.max ? Math.round(n * 10000) / 10000 : UNIT_M;
+}
+export const unitOf = (layout) => cleanUnit(layout?.unitM);
+
+// Ảnh nền: chỉ nhận data URL ảnh png / jpeg / webp (không link ngoài, không SVG có script).
+// ratio: rộng / cao của ảnh; box: vị trí & cỡ ảnh trên sơ đồ (khách kéo, phóng to / thu nhỏ để khớp phòng).
+export const BG_BOX = Object.freeze({ min: 10, max: 600, reach: 400 });  // cạnh ảnh 1–60 m; được ra ngoài khung để căn
+export function cleanBackground(bg) {
+  if (!bg || typeof bg.src !== 'string' || bg.src.length > MAX_BACKGROUND_CHARS || !BG_RE.test(bg.src)) return null;
+  const o = Number(bg.opacity);
+  const r = Number(bg.ratio);
+  const out = {
+    src: bg.src,
+    opacity: Number.isFinite(o) ? Math.min(1, Math.max(0.1, Math.round(o * 100) / 100)) : 0.5,
+    ratio: Number.isFinite(r) && r >= 0.1 && r <= 10 ? Math.round(r * 1000) / 1000 : 1
+  };
+  const b = bg.box;
+  if (b && [b.x, b.y, b.w].every(Number.isFinite) && b.w >= BG_BOX.min && b.w <= BG_BOX.max
+    && Math.abs(b.x) <= BG_BOX.reach && Math.abs(b.y) <= BG_BOX.reach) {
+    const w = Math.round(b.w * 10) / 10;
+    out.box = { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w, h: Math.round((w / out.ratio) * 10) / 10 };
+  }
+  return out;
+}
+
+// Chỗ đặt ảnh: khách đã chỉnh thì theo box, chưa thì vừa khung vẽ (giữ tỉ lệ, căn giữa).
+export function bgBox(bg) {
+  if (bg.box) return bg.box;
+  const size = CANVAS.max - CANVAS.min;
+  const w = bg.ratio >= 1 ? size : size * bg.ratio;
+  const h = w / bg.ratio;
+  return { x: CANVAS.min + (size - w) / 2, y: CANVAS.min + (size - h) / 2, w, h };
+}
+
+// Dời / đổi cỡ ảnh (giữ tỉ lệ). scale quanh tâm ảnh. Ngoài giới hạn → giữ nguyên.
+export function moveBackground(layout, dx, dy) {
+  const bg = layout.background;
+  if (!bg) return null;
+  const b = bgBox(bg);
+  return setBackground(layout, { box: { x: b.x + dx, y: b.y + dy, w: b.w } }) ?? layout;
+}
+export function scaleBackground(layout, factor, anchor = 'center') {
+  const bg = layout.background;
+  if (!bg) return null;
+  const b = bgBox(bg);
+  const w = Math.min(BG_BOX.max, Math.max(BG_BOX.min, b.w * factor));
+  const h = w / bg.ratio;
+  const x = anchor === 'center' ? b.x + (b.w - w) / 2 : b.x;
+  const y = anchor === 'center' ? b.y + (b.h - h) / 2 : b.y;
+  return setBackground(layout, { box: { x, y, w } }) ?? layout;
+}
+// Kéo cạnh / góc khung ảnh: phóng to / thu nhỏ giữ tỉ lệ, cạnh (góc) đối diện đứng yên.
+export function resizeBackgroundEdges(layout, edges, dx, dy) {
+  const bg = layout.background;
+  if (!bg || !/^[nswe]{1,2}$/.test(edges)) return null;
+  const b = bgBox(bg);
+  const horiz = edges.includes('e') ? dx : edges.includes('w') ? -dx : null;
+  const vert = edges.includes('s') ? dy : edges.includes('n') ? -dy : null;
+  // Góc: theo hướng kéo nhiều hơn; cạnh: theo đúng chiều của cạnh đó
+  const byWidth = vert === null || (horiz !== null && Math.abs(horiz) >= Math.abs(vert * bg.ratio));
+  const w = Math.min(BG_BOX.max, Math.max(BG_BOX.min, byWidth ? b.w + horiz : (b.h + vert) * bg.ratio));
+  const h = w / bg.ratio;
+  const x = edges.includes('w') ? b.x + b.w - w : edges.includes('e') ? b.x : b.x + (b.w - w) / 2;
+  const y = edges.includes('n') ? b.y + b.h - h : edges.includes('s') ? b.y : b.y + (b.h - h) / 2;
+  return setBackground(layout, { box: { x, y, w } }) ?? layout;
+}
+
+export function fitBackground(layout) {  // Về vừa khung vẽ
+  const bg = layout.background;
+  if (!bg) return null;
+  const { box, ...rest } = bg;
+  return { ...layout, template: 'custom', background: rest };
+}
+
+export function setBackground(layout, bg) {  // Đặt / đổi độ đậm / bỏ ảnh nền (bg = null). Ảnh lỗi → null
+  const { background, ...rest } = layout;
+  if (bg === null) return { ...rest, template: 'custom' };
+  const clean = cleanBackground({ ...background, ...bg });
+  return clean ? { ...rest, template: 'custom', background: clean } : null;
+}
+
+// Đặt tỉ lệ: chiều rộng thật (m) của một phòng → số mét mỗi đơn vị. Ngoài khoảng hợp lệ → null.
+export function setScale(layout, roomId, meters) {
+  const room = layout.rooms.find((r) => r.id === roomId);
+  const m = Number(String(meters).replace(',', '.'));
+  if (!room || !Number.isFinite(m) || m <= 0) return null;
+  const unit = m / room.bounds.w;
+  if (unit < UNIT_RANGE.min || unit > UNIT_RANGE.max) return null;
+  return { ...layout, unitM: Math.round(unit * 10000) / 10000 };
 }
 
 // Lịch sử để Hoàn tác / Làm lại (tối đa 30 bước).

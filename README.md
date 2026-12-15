@@ -12,10 +12,11 @@ Web app (cài được như ứng dụng điện thoại) cho hệ thống chi�
 
 | Màn hình | Nội dung |
 | --- | --- |
-| Nhà của tôi | **Tự thiết kế nhà**: chọn mẫu (1 PN, 2 PN, Studio, tự vẽ) rồi **✏️ Sửa sơ đồ** — thêm / kéo / đổi cỡ / đổi tên / xoá phòng, kéo đèn tới chỗ mới, hoàn tác. Sơ đồ căn hộ 2D có nội thất hoặc **mô hình 3D** xoay được (mỗi đèn chiếu sáng thật theo màu và độ sáng), bấm đèn để bật/tắt; bên cạnh là **điều khiển theo phòng**: công tắc, độ sáng, màu, 3 kiểu sáng chọn nhanh riêng từng phòng (Đón khách, Bữa tối ấm, Ngủ ngon, Tập trung…), từng đèn trong phòng |
+| Bắt đầu (khách mới) | Nhà trống → **3 bước**: tạo sơ đồ (tải **ảnh bản vẽ** làm nền / chọn mẫu / tự vẽ) → **thêm đèn cho từng phòng** (Nháy thử, chọn phòng) → thử cảnh. Mỗi tài khoản một nhà riêng |
+| Nhà của tôi | **Tự thiết kế nhà**: chọn mẫu (1 PN, 2 PN, Studio, tự vẽ) hoặc vẽ đè lên ảnh bản vẽ, **đặt tỉ lệ** theo mét thật, rồi **✏️ Sửa sơ đồ** — thêm / kéo / đổi cỡ / đổi tên / xoá phòng, kéo đèn tới chỗ mới, hoàn tác. Sơ đồ căn hộ 2D có nội thất hoặc **mô hình 3D** xoay được (mỗi đèn chiếu sáng thật theo màu và độ sáng), bấm đèn để bật/tắt; bên cạnh là **điều khiển theo phòng**: công tắc, độ sáng, màu, 3 kiểu sáng chọn nhanh riêng từng phòng (Đón khách, Bữa tối ấm, Ngủ ngon, Tập trung…), từng đèn trong phòng |
 | Thiết bị | **Quét** đèn mới (radar, cường độ tín hiệu), **thêm** vào phòng qua provisioning 7 bước, **nháy nhận diện**, **đổi tên / chuyển phòng / xoá** khỏi mạng; thử **Bluetooth thật** của máy qua Web Bluetooth |
 | Chi tiết đèn | Slider gradient 2700–6500 K, preset, PWM kênh ấm/lạnh, công suất, gói tin hex, nháy nhận diện |
-| Cảnh | 6 cảnh, gọi cho toàn nhà hoặc từng phòng (Scene Recall) |
+| Cảnh | 6 cảnh mặc định (sửa được, khôi phục được) + **cảnh tự tạo**: tên, biểu tượng, màu, độ sáng, chọn phòng; gọi cho toàn nhà hoặc từng phòng (Scene Recall) |
 | Cài đặt → Mạng & gateway | Gateway (IP, cổng, MAC), đường truyền, TTL, **kiểm tra gateway** (API, MAC, node, độ trễ) và 2 công cụ đo bên dưới; REST API mô phỏng gọi được từ DevTools qua `window.HomeMeshAPI` |
 | ↳ Mạng Mesh | Sơ đồ topology có hiệu ứng lan gói, độ trễ **một chiều** (so với mục tiêu) tách riêng với **khứ hồi** (lệnh có Ack), jitter, stress test, ping, mô phỏng mất gateway |
 | ↳ Nhật ký | Access message thật (opcode, payload little-endian, segment, TTL), xuất JSON |
@@ -27,15 +28,19 @@ Có 3 đường truyền để so sánh: **LAN** (gateway), **BLE** (GATT Proxy)
 
 ## Hướng dẫn nhanh
 
-1. Mở link dùng thử. Lần đầu sẽ có hộp hướng dẫn ngắn.
+1. Mở link dùng thử. **Đăng ký tài khoản mới** để đi luồng khách mới (nhà trống → sơ đồ → thêm đèn), hoặc đăng nhập demo để có sẵn nhà mẫu 8 đèn.
 2. **Nhà của tôi** → ở thẻ Phòng khách bấm **Đón khách**, rồi kéo thanh **Màu ánh sáng** để thấy đèn đổi từ vàng ấm sang trắng.
 3. Bấm **3D** trên sơ đồ → kéo để xoay căn hộ, bấm một đèn trên trần để bật/tắt.
 4. **Thiết bị** → **Bắt đầu quét** → bấm **Thêm** ở một đèn tìm thấy → đặt tên, chọn phòng → **Bắt đầu provisioning**.
 5. **Cài đặt → Mạng & gateway** → bấm **Kiểm tra MAC & API** → xem độ trễ tới đèn xa nhất có dưới 50 ms không; đổi TTL xuống 2 để thấy các đèn ở xa 3 hop bị cảnh báo vượt tầm.
 
-Dữ liệu (đèn đã thêm, cài đặt) lưu trong trình duyệt của từng người — mỗi người mở link có một "ngôi nhà" riêng, không ảnh hưởng nhau.
+Dữ liệu (sơ đồ, ảnh bản vẽ, đèn, cảnh) lưu trong trình duyệt, **riêng cho từng tài khoản** — tài khoản mới không thấy nhà của người khác.
 
-### Cài như ứng dụng điện thoại
+### App Android (file APK)
+
+Cùng mã nguồn web, đóng gói bằng Capacitor: `npm run android:apk` → `dist/HomeMesh-2.1.0-debug.apk`, hoặc tải APK ở mục **Artifacts** của GitHub Actions. Hướng dẫn cài môi trường, build, cài lên điện thoại: [docs/ANDROID.md](docs/ANDROID.md).
+
+### Cài như ứng dụng điện thoại (PWA, không cần APK)
 
 - **Android (Chrome):** mở link → menu ⋮ → **Cài đặt ứng dụng** / **Thêm vào màn hình chính**. Hoặc vào **Cài đặt → Cài làm ứng dụng**.
 - **iPhone (Safari):** mở link → nút Chia sẻ → **Thêm vào MH chính**.
@@ -55,7 +60,9 @@ smart-home-ble/
 │   ├── app.js        # state, điều hướng, điều khiển đèn, các màn hình gốc
 │   ├── api.js        # REST API Gateway mô phỏng + window.HomeMeshAPI
 │   ├── auth.js       # tài khoản: băm mật khẩu, phiên, mã khôi phục
-│   ├── layout.js     # sơ đồ nhà: mẫu, kiểm tra hợp lệ, kéo / đổi cỡ, hoàn tác
+│   ├── layout.js     # sơ đồ nhà: mẫu, kiểm tra hợp lệ, kéo / đổi cỡ, hoàn tác, ảnh bản vẽ, tỉ lệ
+│   ├── scenes.js     # cảnh mặc định + cảnh tự tạo: tạo / sửa / xoá / khôi phục
+│   ├── home.js       # nhà riêng của từng tài khoản, nhà trống / nhà mẫu
 │   ├── cct.js        # màu & driver (Kelvin → RGB, trộn PWM, công suất)
 │   ├── mesh.js       # gói tin BLE Mesh, mô hình độ trễ một chiều / khứ hồi, jitter
 │   ├── data.js       # phòng, đèn, toạ độ mặt bằng, cảnh, thiết bị quét được
@@ -68,21 +75,29 @@ smart-home-ble/
 │       ├── devices.js    # màn hình Thiết bị
 │       ├── settings.js   # màn hình Cài đặt
 │       ├── account.js    # thẻ Tài khoản, đổi mật khẩu, đăng xuất
+│       ├── scenes.js     # màn hình Cảnh + hộp tạo / sửa cảnh
+│       ├── setup.js      # hướng dẫn khách mới: sơ đồ → thêm đèn
+│       ├── native.js     # chỉ trong app Android: nút Back, thanh trạng thái, rung
 │       └── login.js      # script của login.html
 ├── assets/           # biểu tượng ứng dụng
 ├── manifest.webmanifest  # khai báo PWA (cài như app)
 ├── sw.js             # service worker: dùng offline
+├── capacitor.config.json  # cấu hình app Android
+├── android/          # project Android (Capacitor) — build ra APK
+├── scripts/          # build-web.mjs (chép web → www/), copy-apk.mjs
 ├── .github/workflows/deploy.yml  # chạy test rồi đưa lên GitHub Pages
 ├── docs/
 │   ├── ARCHITECTURE.md   # kiến trúc, stack, ngân sách độ trễ
 │   ├── FLOWS.md          # luồng hoạt động (sequence diagram)
 │   ├── BLE_MESH_SPEC.md  # địa chỉ, model, opcode, driver PWM
 │   ├── UI_UX.md          # màn hình, nguyên tắc, design tokens
+│   ├── ANDROID.md        # build & cài app Android
 │   └── TEST_CASES.md
 └── tests/
     ├── model_test.mjs
     ├── auth_test.mjs
     ├── layout_test.mjs
+    ├── home_test.mjs
     └── e2e/customer.spec.mjs   # Playwright, kịch bản khách hàng
 ```
 
@@ -136,11 +151,11 @@ Vào `http://localhost:8080` (Chrome, Edge hoặc Firefox bản mới).
 Cần Node.js 18 trở lên.
 
 ```bash
-npm test               # 58 unit test
-npm install && npx playwright test   # 14 kịch bản E2E × máy tính + điện thoại
+npm test               # 73 unit test
+npm install && npx playwright test   # 24 kịch bản E2E × máy tính + điện thoại
 ```
 
-30 + 10 + 18 unit test. Tài khoản: email/mật khẩu hợp lệ, không lưu mật khẩu thô, phiên hết hạn, khoá sau 5 lần sai, quên mật khẩu bằng mã, đổi mật khẩu, xoá tài khoản. Còn lại: màu & PWM, mã hoá gói tin (gồm Health Attention, Node Reset, Subscription Overwrite), độ trễ một chiều / khứ hồi, quét thiết bị, cài đặt và sao lưu, API, vị trí nội thất, kiểu sáng theo phòng, MAC gateway.
+30 + 10 + 18 + 15 unit test. Cảnh & nhà riêng: luôn đủ 6 cảnh mặc định, tạo / sửa / xoá / khôi phục, cảnh theo phòng, khách mới nhà trống, ảnh bản vẽ chỉ nhận ảnh hợp lệ, đặt tỉ lệ. Tài khoản: email/mật khẩu hợp lệ, không lưu mật khẩu thô, phiên hết hạn, khoá sau 5 lần sai, quên mật khẩu bằng mã, đổi mật khẩu, xoá tài khoản. Còn lại: màu & PWM, mã hoá gói tin (gồm Health Attention, Node Reset, Subscription Overwrite), độ trễ một chiều / khứ hồi, quét thiết bị, cài đặt và sao lưu, API, vị trí nội thất, kiểu sáng theo phòng, MAC gateway.
 
 Test thủ công: `docs/TEST_CASES.md`.
 

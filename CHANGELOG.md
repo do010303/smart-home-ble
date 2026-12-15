@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.0 — 15/12/2026
+
+Hướng tới khách hàng thật: người mới mở app chưa có gì, phải đưa được nhà mình vào rồi gắn đèn cho từng phòng.
+
+### Thêm
+- **Mỗi tài khoản một ngôi nhà riêng** (`homemesh-home-v2:<id tài khoản>`): sơ đồ, đèn, cảnh, tiến độ. Khách mới **bắt đầu từ nhà trống**, không thấy đèn của người khác; tài khoản demo giữ nhà mẫu 8 đèn (dữ liệu bản ≤ 2.0 tự chuyển sang demo). Xoá tài khoản xoá luôn nhà.
+- **Hướng dẫn lần đầu 3 bước** thay cho sơ đồ khi nhà còn trống: (1) **Tạo sơ đồ nhà** — tải **ảnh bản vẽ**, chọn mẫu căn hộ hoặc tự vẽ; (2) **Thêm đèn cho từng phòng** — danh sách đèn quét thấy, chọn phòng, **Nháy thử**, **Thêm**; (3) thử cảnh. Có nút **Xem thử nhà mẫu**.
+- **Ảnh bản vẽ làm nền** khi Sửa sơ đồ: ảnh được thu nhỏ ≤ 1600 px, nén JPEG, chỉ lưu trong máy; chỉnh **độ đậm**, đổi / bỏ ảnh (hoàn tác được). **✥ Chỉnh ảnh**: kéo để dời ảnh, kéo **cạnh hoặc góc** khung ảnh hoặc nút − / + để phóng to / thu nhỏ (giữ tỉ lệ, được ra ngoài khung), **Vừa khung** — dùng được bằng ngón tay trên điện thoại. Chỉ nhận ảnh png / jpeg / webp.
+- **Đổi cỡ phòng bằng 4 cạnh và 4 góc** (trước đây chỉ có ô góc dưới phải): cạnh đối diện đứng yên, bắt lưới, dừng sát tường phòng bên; chỗ nhiều phòng chung tường thì phòng đang chạm được ưu tiên. Dải kéo dày, dễ chạm trên điện thoại.
+- **Đặt tỉ lệ**: nhập chiều rộng thật của một phòng → mọi phòng tính lại mét và m².
+- **Cảnh tự tạo**: **+ Tạo cảnh** (tên, biểu tượng, màu 2700–6500 K, độ sáng, cảnh tắt đèn, chọn phòng áp dụng), **sửa**, **xoá**. 6 cảnh mặc định sửa được nhưng không xoá được, có **Khôi phục mặc định**. Sao lưu / khôi phục gồm cả cảnh.
+- **App Android** (Capacitor 9, cùng mã nguồn web): nút Back (đóng hộp thoại → thoát sửa sơ đồ → về Nhà → bấm 2 lần thoát), thanh trạng thái theo giao diện, rung nhẹ khi chạm, biểu tượng + màn chờ nền tối, chạy không cần mạng. `npm run android:apk` → `dist/HomeMesh-2.1.0-debug.apk`; GitHub Actions tự build APK. Hướng dẫn: `docs/ANDROID.md`.
+- Module lõi `js/scenes.js`, `js/home.js`; màn hình `js/ui/scenes.js`, `js/ui/setup.js`; `tests/home_test.mjs` (15 test); E2E thêm E15–E24 (24 kịch bản, E22 giả lập app Android).
+
+### Sửa
+- Nhà chưa có đèn: Bật / tắt toàn nhà và gọi cảnh báo "Nhà chưa có đèn" thay vì gửi gói rỗng.
+- Đổi mẫu nhà giữ lại ảnh bản vẽ đã tải.
+
 ## 2.0.0 — 26/11/2026
 
 Theo góp ý sau buổi thuyết trình: ứng dụng còn "cứng", căn hộ vẽ sẵn trong code, khách hàng không đưa được nhà mình vào.

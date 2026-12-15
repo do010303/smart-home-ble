@@ -1,6 +1,7 @@
 'use strict';
 
-import { ROOM_TYPES, deriveRoom, fromTemplate } from './layout.js';
+import { ROOM_TYPES, deriveRoom, fromTemplate, unitOf } from './layout.js';
+import { DEFAULT_SCENES } from './scenes.js';
 
 // Phòng, nội thất, sàn, vị trí gateway: dữ liệu SỐNG, nạp từ sơ đồ người dùng tự thiết kế (js/layout.js).
 // Các mảng / object giữ nguyên tham chiếu, applyLayout() thay nội dung bên trong → mọi module đang import đều thấy bản mới.
@@ -10,7 +11,7 @@ export const FLOORS = {};  // id phòng → 'wood' | 'tile'
 export const GATEWAY_FLOORPLAN_POS = { x: 48, y: 48 };  // Vị trí gateway trên mặt bằng
 
 export function applyLayout(layout) {  // Nạp sơ đồ vào ROOMS / FURNITURE / FLOORS / GATEWAY_FLOORPLAN_POS
-  ROOMS.splice(0, ROOMS.length, ...layout.rooms.map(deriveRoom));
+  ROOMS.splice(0, ROOMS.length, ...layout.rooms.map((r) => deriveRoom(r, unitOf(layout))));
   FURNITURE.splice(0, FURNITURE.length, ...layout.furniture.map((f) => ({ ...f })));
   Object.keys(FLOORS).forEach((k) => delete FLOORS[k]);
   ROOMS.forEach((r) => { FLOORS[r.id] = r.floor; });
@@ -34,15 +35,8 @@ export const DEFAULT_LIGHTS = Object.freeze([  // via: node cha trong cây relay
 
 export const DEFAULT_LIGHT_STATE = Object.freeze({ on: true, lightness: 70, kelvin: 4000 });  // Trạng thái đèn mới: bật, 70 %, 4000 K
 
-// Scene lưu sẵn trong Scene Server của từng đèn → app chỉ gửi 1 gói Scene Recall.
-export const SCENES = Object.freeze([
-  { id: 1, name: 'Thư giãn', icon: '🌙', kelvin: 2700, lightness: 35, desc: 'Ánh vàng ấm, dịu mắt' },
-  { id: 2, name: 'Đọc sách', icon: '📖', kelvin: 5000, lightness: 90, desc: 'Trắng sáng, rõ chữ' },
-  { id: 3, name: 'Làm việc', icon: '⚡', kelvin: 6500, lightness: 100, desc: 'Ánh sáng ngày, tập trung' },
-  { id: 4, name: 'Xem phim', icon: '🎬', kelvin: 3000, lightness: 15, desc: 'Tối nhẹ, ấm' },
-  { id: 5, name: 'Buổi sáng', icon: '☀️', kelvin: 4500, lightness: 80, desc: 'Trung tính, tỉnh táo' },
-  { id: 6, name: 'Đi ngủ', icon: '😴', kelvin: 2700, lightness: 0, desc: 'Tắt toàn bộ đèn', off: true }
-]);
+// 6 cảnh mặc định (js/scenes.js). Cảnh người dùng sửa / tạo thêm nằm trong dữ liệu nhà của từng tài khoản.
+export const SCENES = DEFAULT_SCENES;
 
 // Thiết bị chưa vào mạng (Unprovisioned) mà gateway có thể quét thấy.
 // rssi = cường độ tín hiệu trung bình tại gateway; fw = firmware driver.

@@ -22,9 +22,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24  # Capacitor 9 cần Node ≥ 24
 
-      - name: Unit test (màu, gói tin, tài khoản, thiết kế nhà)
+      - name: Unit test (màu, gói tin, tài khoản, thiết kế nhà, cảnh, nhà riêng)
         run: npm test
 
       - name: Cài Playwright (dùng Google Chrome có sẵn trên máy chạy)
@@ -48,3 +48,31 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git push origin HEAD:gh-pages --force
+
+  # App Android: đóng gói cùng mã web bằng Capacitor → file APK tải về ở mục Artifacts của lần chạy.
+  android-apk:
+    needs: test-and-deploy
+    runs-on: ubuntu-24.04  # có sẵn Android SDK
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build APK (debug)
+        run: |
+          npm ci
+          npm run android:apk
+
+      - name: Lưu file APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomeMesh-apk
+          path: dist/*.apk
+          retention-days: 30

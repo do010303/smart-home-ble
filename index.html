@@ -80,6 +80,26 @@
 
       <!-- 1. NHÀ CỦA TÔI: sơ đồ nhà + điều khiển theo phòng -->
       <section class="view is-active" id="view-home" aria-labelledby="view-title">
+        <!-- Khách mới: nhà trống → tạo sơ đồ → thêm đèn (js/ui/setup.js) -->
+        <div class="card onboarding" id="onboarding" hidden>
+          <div class="onboarding-hero">
+            <svg viewBox="0 0 120 84" aria-hidden="true"><path class="ob-house" d="M12 40L60 6l48 34v40H12z M60 40v40 M12 58h48" /><circle class="ob-light" cx="86" cy="58" r="6" /></svg>
+            <div>
+              <h2 id="ob-title">Chào bạn! Bắt đầu trong 3 bước</h2>
+              <p class="muted">Vẽ lại ngôi nhà của bạn, gắn đèn vào đúng phòng, rồi điều khiển bằng một chạm.</p>
+            </div>
+          </div>
+          <ol class="ob-steps">
+            <li data-ob-step="plan"><span class="ob-num">1</span><span><b>Tạo sơ đồ nhà</b><small>Tải ảnh bản vẽ, chọn mẫu căn hộ hoặc tự vẽ</small></span></li>
+            <li data-ob-step="lights"><span class="ob-num">2</span><span><b>Thêm đèn cho từng phòng</b><small>Quét đèn quanh nhà, chọn phòng cho mỗi đèn</small></span></li>
+            <li data-ob-step="done"><span class="ob-num">3</span><span><b>Thử một cảnh</b><small>6 cảnh có sẵn, tạo thêm cảnh của riêng bạn</small></span></li>
+          </ol>
+          <div class="card-actions">
+            <button type="button" class="btn btn-primary" id="ob-next">Tạo sơ đồ nhà</button>
+            <button type="button" class="btn btn-ghost" id="ob-demo">Xem thử nhà mẫu</button>
+          </div>
+        </div>
+
         <div class="home-toolbar">
           <div class="summary-chips" id="summary" aria-live="polite"></div>
           <div class="floorplan-actions">
@@ -109,7 +129,17 @@
                 <button type="button" class="btn btn-ghost icon-text" id="fp-undo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác">↶</button>
                 <button type="button" class="btn btn-ghost icon-text" id="fp-redo" title="Làm lại (Ctrl+Y)" aria-label="Làm lại">↷</button>
                 <button type="button" class="btn btn-ghost" id="fp-templates">Mẫu nhà…</button>
+                <button type="button" class="btn btn-ghost" id="fp-bg-pick">🖼 Ảnh bản vẽ</button>
+                <input type="file" id="fp-bg-file" accept="image/png,image/jpeg,image/webp" hidden />
                 <button type="button" class="btn btn-primary" id="fp-done">Xong</button>
+              </div>
+              <div class="fp-bg-tools" id="fp-bg-tools" hidden>
+                <button type="button" class="btn small-btn" id="fp-bg-adjust" aria-pressed="false">✥ Chỉnh ảnh</button>
+                <button type="button" class="btn btn-ghost small-btn icon-text" id="fp-bg-smaller" aria-label="Thu nhỏ ảnh" title="Thu nhỏ ảnh">−</button>
+                <button type="button" class="btn btn-ghost small-btn icon-text" id="fp-bg-bigger" aria-label="Phóng to ảnh" title="Phóng to ảnh">+</button>
+                <button type="button" class="btn btn-ghost small-btn" id="fp-bg-fit">Vừa khung</button>
+                <label class="field-inline">Độ đậm ảnh <input type="range" id="fp-bg-opacity" min="10" max="100" step="5" value="50" /></label>
+                <button type="button" class="btn btn-ghost small-btn" id="fp-bg-remove">Bỏ ảnh</button>
               </div>
             </div>
             <!-- SVG Bản vẽ nhà -->
@@ -130,6 +160,10 @@
               <label class="field">Tên phòng <input type="text" id="fp-room-name" maxlength="30" /></label>
               <label class="field">Loại phòng <select id="fp-room-type"></select></label>
               <span class="tag" id="fp-room-size"></span>
+              <div class="fp-scale">
+                <label class="field">Chiều rộng thật (m) <input type="text" inputmode="decimal" id="fp-room-real" maxlength="6" /></label>
+                <button type="button" class="btn" id="fp-room-scale" title="Mọi phòng tính lại số mét theo tỉ lệ này">Đặt tỉ lệ</button>
+              </div>
               <button type="button" class="btn btn-danger" id="fp-room-delete">Xoá phòng</button>
             </div>
                         <div class="floorplan-options">
@@ -211,10 +245,13 @@
       <!-- 3. CẢNH -->
       <section class="view" id="view-scenes">
         <div class="panel-head">
-          <p class="muted">Cảnh được lưu sẵn trong Scene Server của từng đèn. App chỉ gửi <b>1 gói Scene Recall</b> tới địa chỉ group → mọi đèn đổi cùng lúc.</p>
-          <label class="select-wrap">Phạm vi
-            <select id="scene-scope"></select>
-          </label>
+          <p class="muted">Một chạm, cả nhà đổi màu: app gửi <b>1 gói Scene Recall</b> tới địa chỉ group → mọi đèn đổi cùng lúc. Bấm ✏️ để sửa cảnh, cảnh mặc định không xoá được.</p>
+          <div class="scene-head-actions">
+            <label class="select-wrap">Phạm vi
+              <select id="scene-scope"></select>
+            </label>
+            <button type="button" class="btn btn-primary" id="scene-new">+ Tạo cảnh</button>
+          </div>
         </div>
         <div class="scene-grid" id="scene-grid"></div>
       </section>
@@ -607,6 +644,73 @@
       <p class="small muted">Trên điện thoại: mở menu trình duyệt → <b>Thêm vào Màn hình chính</b> để dùng như app.</p>
       <button class="btn btn-primary full" type="button" id="welcome-ok">Bắt đầu: chọn sơ đồ nhà</button>
     </div>
+  </dialog>
+
+  <!-- MODAL: KHÁCH MỚI — CHỌN CÁCH TẠO SƠ ĐỒ -->
+  <dialog class="sheet" id="plan-dialog" aria-labelledby="plan-title">
+    <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
+    <div class="sheet-body">
+      <p class="eyebrow">Bước 1 / 2</p>
+      <h2 id="plan-title">Nhà bạn trông thế nào?</h2>
+      <p class="muted small">Chọn một cách. Sau này vẫn sửa lại được.</p>
+      <div class="plan-options">
+        <button type="button" class="plan-option is-main" id="plan-upload">
+          <span class="plan-icon" aria-hidden="true">📷</span>
+          <span><b>Tải ảnh bản vẽ nhà</b><small>Chụp ảnh hoặc chọn từ máy. Ảnh hiện mờ làm nền để bạn vẽ phòng đè lên cho đúng. Ảnh chỉ lưu trong máy bạn.</small></span>
+        </button>
+        <button type="button" class="plan-option" id="plan-template">
+          <span class="plan-icon" aria-hidden="true">🏢</span>
+          <span><b>Chọn mẫu căn hộ</b><small>Studio, 1 hoặc 2 phòng ngủ… rồi kéo chỉnh cho khớp</small></span>
+        </button>
+        <button type="button" class="plan-option" id="plan-blank">
+          <span class="plan-icon" aria-hidden="true">✏️</span>
+          <span><b>Tự vẽ từ đầu</b><small>Lưới trống, thêm từng phòng</small></span>
+        </button>
+      </div>
+      <input type="file" id="plan-file" accept="image/*" hidden />
+    </div>
+  </dialog>
+
+  <!-- MODAL: THÊM ĐÈN CHO TỪNG PHÒNG -->
+  <dialog class="sheet" id="lights-dialog" aria-labelledby="lights-title">
+    <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
+    <div class="sheet-body">
+      <p class="eyebrow" id="lights-step">Bước 2 / 2</p>
+      <h2 id="lights-title">Thêm đèn cho từng phòng</h2>
+      <p class="scan-status"><span class="scan-dot" aria-hidden="true"></span><span id="lights-scan">Đang quét quanh nhà…</span></p>
+      <ul class="setup-lights" id="setup-lights"></ul>
+      <p class="small muted">Mẹo: bấm <b>Nháy thử</b> — đèn ngoài đời nháy vài giây để bạn biết nó ở phòng nào.</p>
+      <button type="button" class="btn btn-primary full" id="lights-done">Xong</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: TẠO / SỬA CẢNH -->
+  <dialog class="sheet" id="scene-dialog" aria-labelledby="scene-dialog-title">
+    <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
+    <form class="sheet-body" id="scene-form" novalidate>
+      <p class="eyebrow" id="scene-kind">Cảnh của bạn</p>
+      <h2 id="scene-dialog-title">Cảnh mới</h2>
+      <div class="scene-preview"><span class="scene-preview-light" id="scene-preview" aria-hidden="true"></span><span id="scene-preview-text"></span></div>
+      <p class="form-alert" role="alert" hidden></p>
+      <label class="field">Tên cảnh <input type="text" name="name" maxlength="30" required /></label>
+      <fieldset class="field icon-pick"><legend>Biểu tượng</legend><div id="scene-icons"></div></fieldset>
+      <label class="check-row"><input type="checkbox" name="off" /> Cảnh tắt đèn (ví dụ: Đi ngủ, Ra khỏi nhà)</label>
+      <div id="scene-light-fields">
+        <label class="field"><span>Màu ánh sáng · <b id="scene-k-text"></b></span>
+          <input type="range" name="kelvin" min="2700" max="6500" step="100" />
+          <span class="range-ends small muted"><span>Vàng ấm</span><span>Trắng lạnh</span></span>
+        </label>
+        <label class="field"><span>Độ sáng · <b id="scene-l-text"></b></span>
+          <input type="range" name="lightness" min="1" max="100" />
+        </label>
+      </div>
+      <fieldset class="field"><legend>Áp dụng cho phòng <small class="muted">(không chọn = cả nhà)</small></legend><div class="chip-list" id="scene-rooms"></div></fieldset>
+      <div class="card-actions">
+        <button class="btn btn-primary" type="submit">Lưu cảnh</button>
+        <button class="btn btn-ghost" type="button" id="scene-reset" hidden>Khôi phục mặc định</button>
+        <button class="btn btn-danger" type="button" id="scene-delete" hidden>Xoá cảnh</button>
+      </div>
+    </form>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

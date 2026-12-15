@@ -1,6 +1,7 @@
 'use strict';
 
 import { AuthError, createAuth, passwordStrength } from '../auth.js';
+import { homeKey } from '../home.js';
 
 // Tài khoản trong app: nút avatar trên thanh trên cùng, thẻ "Tài khoản" ở Cài đặt,
 // đổi tên, đổi mật khẩu, đăng xuất, xoá tài khoản.
@@ -116,7 +117,9 @@ export function mountAccount(ctx) {
   const delForm = $('#delete-account-form');
   $('#btn-delete-account').addEventListener('click', () => openDialog(delDialog, delForm));
   bindDialogForm(delDialog, delForm, async (d) => {
+    const id = auth.currentUser()?.id;
     await auth.deleteAccount(d.password);
+    try { localStorage.removeItem(homeKey(id)); } catch { /* bỏ qua */ }  // xoá luôn nhà của tài khoản
     toLogin('loggedout');
   });
 

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HomeMesh</string>
+    <string name="title_activity_main">HomeMesh</string>
+    <string name="package_name">vn.homemesh.app</string>
+    <string name="custom_url_scheme">vn.homemesh.app</string>
+</resources>
