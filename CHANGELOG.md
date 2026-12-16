@@ -1,5 +1,52 @@
 # Changelog
 
+## 2.3.0 — 16/12/2026
+
+### Thêm — nhà nhiều tầng
+- Thẻ **Tầng 1 · Tầng 2 · ＋ Thêm tầng** phía trên sơ đồ (`js/levels.js`): mỗi tầng một sơ đồ + ảnh bản vẽ riêng, tạo bằng Mẫu nhà / Ảnh bản vẽ / tự vẽ; cả nhà chung một mạng đèn, cảnh, nút Bật / Tắt toàn nhà. Mã phòng và group address không trùng giữa các tầng (`fitIds`, `reservedFor`).
+- Khi Sửa sơ đồ: **đổi tên tầng**, **Xoá tầng** (gỡ đèn của tầng, có hỏi lại). Chọn mẫu nhà chỉ làm lại tầng đang xem.
+- Danh sách phòng ở trang Nhà có tiêu đề theo tầng; sơ đồ 2D / 3D vẽ tầng đang xem; gateway ở tầng đầu; ô chọn phòng của đèn ghi kèm tầng.
+- Lưu nhà định dạng mới (`levels`, `level`), nhà bản cũ tự thành "Tầng 1"; sao lưu / khôi phục đủ các tầng.
+
+### Thêm — chia sẻ nhà (laptop làm server)
+- `npm run server` (`server/server.mjs`, Node thuần, không cần cài thêm): phục vụ web app, REST API, Server-Sent Events, lưu `server/data/houses.json`; in địa chỉ LAN cho điện thoại.
+- **Cài đặt → Chia sẻ nhà** (`js/ui/share.js`, `js/share.js`): chủ nhà **Chia sẻ nhà của tôi** → **Tạo mã mời** 6 số (dùng 1 lần, 15 phút) với quyền **Thành viên** (chỉ điều khiển) hoặc **Quản lý** (sửa sơ đồ, đèn, cảnh); danh sách người: đổi quyền, gỡ; **Dừng chia sẻ**. Khách nhập địa chỉ server + mã → **Nhà của <chủ>**, chip trạng thái trên trang Nhà; **Rời nhà**; nhà riêng của khách giữ nguyên.
+- Đồng bộ: chủ / quản lý gửi cả nhà, thành viên chỉ gửi trạng thái đèn; máy khác nhận ngay (SSE trên web, hỏi server mỗi 2 giây trong app Android). Server kiểm quyền (thành viên ghi cả nhà → 403), chống dò mã mời (429), không lộ token.
+- Thành viên không thấy nút sửa (`.edit-only`), mở Sửa sơ đồ / Quét đèn bị chặn kèm lời nhắc.
+- App Android: bật **CapacitorHttp** và `usesCleartextTraffic` để gọi server http trong mạng nhà.
+
+### Thêm — hướng dẫn người mới, phóng to khung nhìn
+- **Nút ❓ Hướng dẫn luôn ở thanh trên cùng** (mọi màn hình, như app phổ thông; `js/ui/help.js`): 8 chủ đề (tạo sơ đồ, thêm đèn, phòng bé / bản vẽ to, điều khiển, cảnh, nhiều tầng, đèn mất kết nối, chia sẻ nhà), mỗi chủ đề có nút làm ngay; thành viên nhà chia sẻ không thấy nút sửa; xem lại giới thiệu.
+- **🧭 Hướng dẫn tạo sơ đồ từng bước** trong Sửa sơ đồ (`js/ui/guide.js`): đưa bản vẽ vào → căn ảnh → vẽ phòng → quét & đặt đèn → Xong. Tự hiện với tài khoản mới, bước đang làm có nút làm ngay, bước xong tự ✓, bước tuỳ chọn có "Bỏ qua"; **❓ Hướng dẫn** để mở lại, "Ẩn hướng dẫn" nhớ theo tài khoản.
+- **Phóng to khung nhìn sơ đồ** (chỉ đổi cách xem): nút **+ / − / ⤢** ở góc sơ đồ, **Ctrl + cuộn chuột** / chụm touchpad, **chụm 2 ngón** trên điện thoại; dời khung bằng cuộn chuột, giữ **Space** hoặc nút giữa chuột rồi kéo, kéo chỗ trống, kéo 2 ngón. Ảnh bản vẽ to không còn làm phòng bé tí: phóng to lên thì phòng, nút kéo về cỡ bình thường.
+- **Quét không thấy đèn** không còn bế tắc: mục **"Không thấy đèn của bạn?"** (tự mở khi quét xong mà không thấy gì) hướng dẫn bật cầu dao, bật – tắt 5 lần để reset đèn, đứng gần hơn; **Thêm bằng mã** in trên thân đèn (4 ký tự cuối); bản demo có **🔌 Cắm thêm 1 đèn mới** (không còn giới hạn 6 đèn mô phỏng).
+- **Ảnh bản vẽ phóng to được tràn khung (cắt lề trắng)**: khung nhìn không còn tự nới theo cả ảnh, nên phóng ảnh to thì phần nhà trong ảnh to lên chiếm hết khung và phòng vẽ theo cũng to; phòng vẫn kéo ra quá mép khung được (khung nới theo phòng).
+- **+ Thêm phòng** tạo phòng cỡ theo khung đang xem Vùng đang xem hết chỗ thì đặt ở chỗ trống gần nhất, không nhảy ra góc xa của ảnh. và đặt trong vùng đang nhìn thấy.
+- Lúc xem (không sửa) sơ đồ vẫn cuộn trang dọc được trên điện thoại; khi đã phóng to thì kéo để dời khung.
+
+### Sửa
+- Chạm vào sơ đồ khi Sửa sơ đồ thì kết thúc ô đang gõ (phím Delete hoạt động ngay sau khi đổi phòng cho đèn).
+- Test: H19 (nhiều tầng), S01–S04 (server), E31 (nhiều tầng), E32–E33 (chia sẻ nhà, 2 trình duyệt); test kéo / chạm tự cuộn sơ đồ vào màn hình.
+
+## 2.2.0 — 16/12/2026 (gộp vào 2.3.0, chưa phát hành riêng)
+
+### Thêm — quét & đặt đèn ngay trên sơ đồ
+- **📡 Quét & thêm đèn** trong Sửa sơ đồ (`js/ui/scanpanel.js`): sơ đồ mới chỉ có khung phòng, người dùng tự quét rồi **chọn đèn → chạm đúng chỗ** trong phòng (app ghép nối 7 bước, gán phòng theo chỗ chạm), hoặc **chạm chỗ trong phòng → ＋ Thêm đèn vào chỗ này**. Đang chờ chạm thì danh sách thu gọn, màn hình cuộn tới sơ đồ.
+- Gộp phần quét thiết bị vào đây: bỏ hộp "Thêm đèn cho từng phòng" của bước 2, bỏ hộp Provisioning và radar ở trang Thiết bị; nút **+ Thêm đèn** (Nhà, Thiết bị, Mạng) đều mở Sửa sơ đồ + khung quét. Bước 2 của hướng dẫn: **Quét & đặt đèn**, có **Để sau, vào nhà**.
+- **Đổi phòng cho đèn** bằng ô chọn **Phòng** trong ô đèn (không cần kéo).
+- **⧉ Nhân bản phòng**: cùng loại, cỡ, nội thất, chưa có đèn, tên đánh số tiếp, đặt sát bên cạnh (`duplicateRoom`).
+- **Đèn mất kết nối** (`js/health.js`): app phát hiện khi gửi lệnh không có phản hồi và tự kiểm tra 10 giây / lần → thanh cảnh báo trên Nhà (tên, phòng, mất từ lúc nào), chip "N đèn mất kết nối", đèn tô đỏ trên sơ đồ / danh sách / Thiết bị. Người dùng chọn **Kiểm tra lại**, **Quét để thêm lại** (đèn bị reset hiện lại khi quét, thêm lại đúng tên / phòng / chỗ cũ) hoặc **Gỡ đèn** hỏng; có hướng dẫn xử lý. Lệnh tới đèn mất kết nối không đổi trạng thái của nó.
+- **Giả lập sự cố đèn** (Cài đặt → Mạng & gateway): mất điện / bị reset / hỏng phần cứng — chỉ để demo.
+- Test: H17, H18, E29 (nhân bản), E30 (mất kết nối); viết lại E02, E15, E20, E25 cho cách quét & đặt đèn mới; E27 thêm đổi phòng.
+
+### Thêm — xoá trong Sửa sơ đồ
+- **Nút 🗑 ngay trên sơ đồ** cho thứ đang chọn (phòng hoặc đèn) — trên điện thoại không phải cuộn xuống tìm nút Xoá; phím Delete / Backspace trên máy tính.
+- **Chạm một đèn** (không kéo) để chọn: ô đèn hiện tên (sửa được), phòng, **Nháy thử** để tìm đèn thật, **Gỡ đèn** (gỡ khỏi mạng, có hỏi lại — dùng khi đèn hỏng, tháo đi, thêm nhầm).
+- **Xoá phòng có đèn: khách chọn** *Xoá phòng, giữ đèn* (đèn sang phòng gần nhất, hoàn tác được) hoặc *Xoá phòng và gỡ N đèn*. Phòng cuối cùng không xoá được (gợi ý Mẫu nhà → Tự vẽ từ đầu).
+- **Bỏ nội thất** của một phòng (bàn ghế, giường vẽ sẵn của mẫu không khớp nhà thật / che ảnh bản vẽ), hoàn tác được.
+- Hộp xác nhận có thêm nút phụ (`confirmAsk(…, altLabel)` trả `'alt'`).
+- Test: E27 (chọn / đổi tên / gỡ đèn), E28 (xoá phòng giữ / gỡ đèn, bỏ nội thất); E03 bấm đúng nút Xoá phòng.
+
 ## 2.1.2 — 16/12/2026
 
 ### Đổi

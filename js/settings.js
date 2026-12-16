@@ -4,7 +4,7 @@ import { LOAD_PROFILES, PATHS } from './mesh.js';
 import { validateLayout } from './layout.js';
 import { normalizeScenes } from './scenes.js';
 
-export const APP_VERSION = '2.1.2';
+export const APP_VERSION = '2.3.0';
 export const SETTINGS_KEY = 'homemesh-settings-v1';
 export const BACKUP_FORMAT = 'homemesh-backup';
 
@@ -68,13 +68,17 @@ export function gatewayBaseUrl(settings) {  // http://<host>:<port>
 }
 
 // File sao lưu: cài đặt + danh sách đèn + sơ đồ nhà + cảnh (không gồm số liệu đo).
-export function buildBackup({ settings, lights, layout = null, scenes = null, now = new Date() }) {
+// levels: các tầng [{ id, name, layout }] (bản 2.3); layout = sơ đồ tầng đầu, giữ cho bản cũ đọc được.
+export function buildBackup({ settings, lights, layout = null, levels = null, scenes = null, now = new Date() }) {
+  const lv = levels ? levels.map(({ id, name, layout: { reserved, ...l } }) => ({ id, name, layout: l })) : null;
+  const first = lv?.[0]?.layout ?? layout;
   return {
     format: BACKUP_FORMAT,
     version: APP_VERSION,
     exportedAt: now.toISOString(),
     settings,
-    ...(layout ? { layout } : {}),
+    ...(first ? { layout: first } : {}),
+    ...(lv ? { levels: lv } : {}),
     ...(scenes ? { scenes } : {}),
     lights: lights.map(({ hops, rssi, ping, lastPacket, identifyUntil, ...rest }) => rest)
   };
@@ -82,7 +86,7 @@ export function buildBackup({ settings, lights, layout = null, scenes = null, no
 
 const LIGHT_FIELDS = ['id', 'name', 'room', 'unicast', 'watts', 'via'];  // Trường bắt buộc của đèn trong file sao lưu
 
-// Đọc file sao lưu. Trả về { ok, settings, lights, layout, scenes } hoặc { ok: false, error }.
+// Đọc file sao lưu. Trả về { ok, settings, lights, layout, levels, scenes } hoặc { ok: false, error }.
 // File có sơ đồ nhà (bản 2.0) → phòng của đèn kiểm theo sơ đồ đó; file cũ → theo validRooms.
 export function parseBackup(text, validRooms) {
   let data;
@@ -95,11 +99,20 @@ export function parseBackup(text, validRooms) {
   if (!Array.isArray(data.lights)) return { ok: false, error: 'File không có danh sách đèn.' };
   if (data.lights.length === 0 && data.layout === undefined) return { ok: false, error: 'File không có đèn và không có sơ đồ nhà.' };
   let layout = null;
+  let levels = null;
   if (data.layout !== undefined) {
     const errors = validateLayout(data.layout);
     if (errors.length) return { ok: false, error: `Sơ đồ nhà trong file lỗi: ${errors[0]}.` };
     layout = data.layout;
     validRooms = layout.rooms.map((r) => r.id);
+  }
+  if (Array.isArray(data.levels) && data.levels.length) {
+    for (const lv of data.levels) {
+      const errors = validateLayout(lv?.layout);
+      if (errors.length) return { ok: false, error: `Sơ đồ ${lv?.name ?? 'một tầng'} trong file lỗi: ${errors[0]}.` };
+    }
+    levels = data.levels;
+    validRooms = levels.flatMap((lv) => lv.layout.rooms.map((r) => r.id));
   }
 
   const ids = new Set();
@@ -111,7 +124,7 @@ export function parseBackup(text, validRooms) {
     ids.add(l.id);
   }
   const scenes = Array.isArray(data.scenes) ? normalizeScenes(data.scenes, validRooms) : null;
-  return { ok: true, settings: sanitizeSettings(data.settings), lights: data.lights, layout, scenes };
+  return { ok: true, settings: sanitizeSettings(data.settings), lights: data.lights, layout, levels, scenes };
 }
 
 // Theme thật sự áp dụng khi chọn "system".

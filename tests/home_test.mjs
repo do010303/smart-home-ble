@@ -5,10 +5,13 @@ import {
 } from '../js/scenes.js';
 import { DEMO_USER_ID, HOME_FORMAT, demoHome, emptyHome, homeKey, restoreHome, serializeHome } from '../js/home.js';
 import {
-  MAX_BACKGROUND_CHARS, addRoom, bgBox, drawArea, cleanBackground, fitBackground, fromTemplate, moveBackground, moveRoom,
+  MAX_BACKGROUND_CHARS, addRoom, bgBox, duplicateRoom, drawArea, cleanBackground, fitBackground, fromTemplate, moveBackground, moveRoom,
   normalizeLayout, resizeBackgroundEdges, resizeRoomEdges, scaleBackground, setBackground
 } from '../js/layout.js';
 import { buildBackup, parseBackup, sanitizeSettings } from '../js/settings.js';
+import { checkHealth, isOffline, offlineLights, offlineText, scanPool } from '../js/health.js';
+import { NEW_DEVICE_CANDIDATES } from '../js/data.js';
+import { addLevel, normalizeLevels, removeLevel, renameLevel, reservedFor, serializeLevels, setLevelLayout } from '../js/levels.js';
 
 // Test cảnh tự tạo, nhà riêng của từng tài khoản, ảnh bản vẽ + tỉ lệ: `node tests/home_test.mjs`.
 let passed = 0;
@@ -198,6 +201,77 @@ test('H16 Vùng vẽ nới theo ảnh bản vẽ: phòng kéo ra theo ảnh đư
   assert.ok(resizeRoomEdges(shrunk, 'living', 'e', -10, 0), 'thu nhỏ về phía khung được');
   assert.equal(resizeRoomEdges(shrunk, 'living', 'e', 10, 0), null, 'không thò ra thêm');
   assert.ok(addRoom(wide, 'bedroom'));
+});
+
+test('H17 Nhân bản phòng: cùng loại / cỡ / nội thất, tên đánh số tiếp, đặt chỗ trống; hết chỗ trong khung thì đặt sát bên ngoài', () => {
+  const demo = fromTemplate('demo');
+  const a = duplicateRoom(demo, 'bedroom');
+  assert.equal(a.room.name, 'Phòng ngủ 2');
+  assert.equal(a.room.type, 'bedroom');
+  assert.deepEqual([a.room.bounds.w, a.room.bounds.h], [44, 46]);
+  assert.equal(a.layout.furniture.filter((f) => f.room === a.room.id).length, demo.furniture.filter((f) => f.room === 'bedroom').length);
+  assert.notEqual(a.room.group, demo.rooms.find((r) => r.id === 'bedroom').group);  // group riêng
+  const b = duplicateRoom(a.layout, a.room.id);
+  assert.equal(b.room.name, 'Phòng ngủ 3');                     // "Phòng ngủ 2" → bỏ số cũ, đánh số tiếp
+  const small = { ...fromTemplate('blank'), rooms: [{ id: 'living', type: 'living', name: 'Khách', bounds: { x: 4, y: 4, w: 20, h: 20 } }], furniture: [] };
+  const c = duplicateRoom(small, 'living');
+  assert.deepEqual(c.room.bounds, { x: 24, y: 4, w: 20, h: 20 });  // sát bên phải
+  assert.equal(duplicateRoom(demo, 'khong-co'), null);
+});
+
+test('H18 Đèn mất kết nối: kiểm tra định kỳ đánh dấu / bỏ đánh dấu; đèn bị reset hiện lại khi quét', () => {
+  const lights = [{ id: 'L1', name: 'A', watts: 12 }, { id: 'L2', name: 'B', watts: 18, fault: 'power' }, { id: 'L3', name: 'C', watts: 12, fault: 'reset', uuid: 'X-1' }];
+  const r1 = checkHealth(lights, 1000);
+  assert.deepEqual(r1.lost, ['L2', 'L3']);
+  assert.deepEqual(r1.back, []);
+  assert.equal(offlineLights(r1.lights).length, 2);
+  const r2 = checkHealth(r1.lights, 5000);
+  assert.deepEqual(r2.lost, []);                                 // đã báo rồi thì không báo lại
+  assert.equal(r2.lights[1].offlineSince, 1000);                 // giữ mốc mất kết nối đầu tiên
+  const fixed = r2.lights.map((l) => (l.id === 'L2' ? { ...l, fault: undefined } : l));
+  const r3 = checkHealth(fixed, 9000);
+  assert.deepEqual(r3.back, ['L2']);
+  assert.ok(!isOffline(r3.lights[1]));
+  const pool = scanPool(NEW_DEVICE_CANDIDATES, r3.lights);
+  assert.equal(pool[0].readd, 'L3');                              // đèn bị reset quét thấy lại, đứng đầu
+  assert.equal(pool.length, NEW_DEVICE_CANDIDATES.length + 1);
+  assert.equal(scanPool(NEW_DEVICE_CANDIDATES, [{ id: 'N', uuid: NEW_DEVICE_CANDIDATES[0].uuid }]).length, NEW_DEVICE_CANDIDATES.length - 1);
+  const t = new Date(2026, 11, 16, 10, 32).getTime();
+  assert.equal(offlineText(t, t + 60_000), 'từ 10:32');
+  assert.equal(offlineText(t, t + 86_400_000), 'từ 16/12 10:32');
+});
+
+test('H19 Nhà nhiều tầng: thêm tầng không trùng mã phòng / group; đổi tên, xoá; nhà cũ → Tầng 1; sao lưu đủ tầng', () => {
+  const one = normalizeLevels(null, fromTemplate('demo'));
+  assert.deepEqual(one.map((l) => [l.id, l.name]), [['f1', 'Tầng 1']]);
+  const { levels, level } = addLevel(one, 'demo');                // tầng 2 cùng mẫu căn hộ
+  assert.equal(level.name, 'Tầng 2');
+  const ids = levels.flatMap((l) => l.layout.rooms.map((r) => r.id));
+  const groups = levels.flatMap((l) => l.layout.rooms.map((r) => r.group));
+  assert.equal(new Set(ids).size, 8);
+  assert.equal(new Set(groups).size, 8);
+  assert.ok(level.layout.rooms.every((r) => r.id.startsWith('f2-')));
+  const view = { ...level.layout, reserved: reservedFor(levels, 'f2') };
+  const add = addRoom(view, 'living');                            // thêm phòng trên tầng 2: không lấy mã / group của tầng 1
+  assert.ok(add === null || (!ids.includes(add.room.id) && !groups.includes(add.room.group)));
+  const merged = setLevelLayout(levels, 'f2', fromTemplate('studio'));  // tầng 2 đổi sang mẫu khác: mã trùng tầng 1 được đổi
+  assert.ok(merged[1].layout.rooms.every((r) => !one[0].layout.rooms.some((x) => x.id === r.id)));
+  assert.equal(renameLevel(levels, 'f2', '  Tầng lửng ')[1].name, 'Tầng lửng');
+  assert.equal(renameLevel(levels, 'f2', '   '), null);
+  assert.equal(removeLevel(one, 'f1'), null);                     // còn 1 tầng thì không xoá
+  assert.equal(removeLevel(levels, 'f2').length, 1);
+  assert.equal(serializeLevels([{ ...levels[1], layout: view }])[0].layout.reserved, undefined);
+  const old = restoreHome({ format: HOME_FORMAT, version: 2, setup: 'done', layout: fromTemplate('studio'), lights: [] }, { userId: 'x' });
+  assert.equal(old.levels.length, 1);                              // bản ≤ 2.2 → Tầng 1
+  assert.equal(old.layout.rooms.length, 3);
+  const saved = JSON.parse(JSON.stringify(serializeHome({ ...old, levels, level: 'f2' })));
+  const back = restoreHome(saved, { userId: 'x' });
+  assert.equal(back.levels.length, 2);
+  assert.equal(back.level, 'f2');
+  const file = JSON.stringify(buildBackup({ settings: sanitizeSettings(null), lights: [{ id: 'L1', name: 'A', room: 'f2-living', unicast: 2, watts: 12, via: 'gateway' }], levels }));
+  const r = parseBackup(file, []);
+  assert.ok(r.ok, r.error);
+  assert.equal(r.levels.length, 2);                                // đèn ở tầng 2 hợp lệ
 });
 
 console.log(`\n${passed} test cảnh, nhà riêng, ảnh bản vẽ passed.`);

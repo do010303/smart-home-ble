@@ -43,7 +43,7 @@ export function mountSettings(ctx) {
   }
 
   function backup() {  // Tải file sao lưu
-    const data = buildBackup({ settings: state.settings, lights: state.lights, layout: state.layout, scenes: state.scenes });
+    const data = buildBackup({ settings: state.settings, lights: state.lights, levels: state.levels, scenes: state.scenes });
     ctx.downloadJson(data, `homemesh-backup-${new Date().toISOString().slice(0, 10)}.json`);
     ctx.toast(`Đã sao lưu ${state.lights.length} đèn, sơ đồ nhà, ${state.scenes.length} cảnh và cài đặt`);
   }
@@ -55,12 +55,12 @@ export function mountSettings(ctx) {
     if (!result.ok) { ctx.toast(`Không khôi phục được: ${result.error}`); return; }
     const ok = await ctx.confirmAsk(
       'Khôi phục từ file?',
-      `Thay toàn bộ ${state.lights.length} đèn hiện tại bằng ${result.lights.length} đèn trong file, kèm cài đặt${result.layout ? ', sơ đồ nhà' : ''}${result.scenes ? ', cảnh' : ''}.`,
+      `Thay toàn bộ ${state.lights.length} đèn hiện tại bằng ${result.lights.length} đèn trong file, kèm cài đặt${result.levels ? `, sơ đồ ${result.levels.length} tầng` : result.layout ? ', sơ đồ nhà' : ''}${result.scenes ? ', cảnh' : ''}.`,
       'Khôi phục'
     );
     if (!ok) return;
     ctx.updateSettings(result.settings);
-    if (result.layout) ctx.replaceLayout(result.layout);
+    if (result.levels || result.layout) ctx.replaceHouse(result.levels, result.layout);
     ctx.replaceLights(result.lights);
     if (result.scenes) ctx.saveScenes(result.scenes);
     ctx.toast(`Đã khôi phục ${result.lights.length} đèn`);

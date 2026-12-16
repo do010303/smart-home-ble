@@ -10,12 +10,19 @@ export const FURNITURE = [];  // nội thất trên mặt bằng (toạ độ 0�
 export const FLOORS = {};  // id phòng → 'wood' | 'tile'
 export const GATEWAY_FLOORPLAN_POS = { x: 48, y: 48 };  // Vị trí gateway trên mặt bằng
 
-export function applyLayout(layout) {  // Nạp sơ đồ vào ROOMS / FURNITURE / FLOORS / GATEWAY_FLOORPLAN_POS
-  ROOMS.splice(0, ROOMS.length, ...layout.rooms.map((r) => deriveRoom(r)));
-  FURNITURE.splice(0, FURNITURE.length, ...layout.furniture.map((f) => ({ ...f })));
+// Nhà nhiều tầng: ROOMS = phòng của MỌI tầng (đèn, cảnh, danh sách phòng dùng chung), mỗi phòng có level / levelName;
+// FURNITURE và vị trí gateway = của tầng đang xem (sơ đồ 2D / 3D chỉ vẽ một tầng).
+export function applyHouse(levels, activeId) {
+  const active = levels.find((lv) => lv.id === activeId) ?? levels[0];
+  ROOMS.splice(0, ROOMS.length, ...levels.flatMap((lv) => lv.layout.rooms.map((r) => ({ ...deriveRoom(r), level: lv.id, levelName: lv.name }))));
+  FURNITURE.splice(0, FURNITURE.length, ...active.layout.furniture.map((f) => ({ ...f })));
   Object.keys(FLOORS).forEach((k) => delete FLOORS[k]);
   ROOMS.forEach((r) => { FLOORS[r.id] = r.floor; });
-  Object.assign(GATEWAY_FLOORPLAN_POS, layout.gateway);
+  Object.assign(GATEWAY_FLOORPLAN_POS, active.layout.gateway);
+}
+
+export function applyLayout(layout) {  // Nhà một tầng (giữ cho test / bản cũ)
+  applyHouse([{ id: 'f1', name: 'Tầng 1', layout }], 'f1');
 }
 applyLayout(fromTemplate('demo'));
 

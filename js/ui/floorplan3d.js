@@ -1,7 +1,7 @@
 'use strict';
 
 import { cctToChannels, estimatePowerW, kelvinToHex } from '../cct.js';
-import { FLOORS, FURNITURE, GATEWAY_FLOORPLAN_POS, ROOMS } from '../data.js';
+import { FLOORS, FURNITURE, GATEWAY_FLOORPLAN_POS, ROOMS as ALL_ROOMS } from '../data.js';
 import { bboxOf, wallsOf } from '../layout.js';
 
 // Mô hình 3D căn hộ (Three.js, tải khi mở chế độ 3D lần đầu).
@@ -36,7 +36,8 @@ function strip(f, side, t) {
 }
 const inset = (f, d) => ({ x: f.x + d, y: f.y + d, w: f.w - 2 * d, h: f.h - 2 * d });  // Thu nhỏ hình chữ nhật đều 4 cạnh
 
-export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpen }) {  // Dựng mô hình 3D căn hộ và trả { sync, flash, resetView, setDaylight, resize }
+// rooms / lights: phòng và đèn của tầng đang xem (nhà nhiều tầng); mặc định cả nhà.
+export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpen, rooms: ROOMS = ALL_ROOMS, lights: getLights = () => state.lights }) {  // Dựng mô hình 3D căn hộ và trả { sync, flash, resetView, setDaylight, resize }
   const box = bboxOf(ROOMS);
   Object.assign(center, { x: box.x + box.w / 2, y: box.y + box.h / 2, k: Math.max(1, box.w / 92, box.h / 92) });
   const THREE = await import(THREE_URL);
@@ -291,10 +292,10 @@ export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpe
 
   function sync() {  // Đồng bộ mô hình 3D với state (gọi sau mỗi refresh)
     if (dead) return;
-    const ids = new Set(state.lights.map((l) => l.id));
+    const ids = new Set(getLights().map((l) => l.id));
     [...lights.keys()].forEach((id) => { if (!ids.has(id)) removeLightObj(id); });
     const now = Date.now();
-    state.lights.forEach((l) => {
+    getLights().forEach((l) => {
       if (!lights.has(l.id)) addLightObj(l);
       const o = lights.get(l.id);
       o.group.position.set(X(l.fx), 0, Z(l.fy));
@@ -322,7 +323,7 @@ export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpe
     gwBox.material.color.set(state.gatewayOnline ? COLORS.gateway : '#6b7280');
     gwBox.material.emissive.set(state.gatewayOnline ? COLORS.gateway : '#000000');
     requestRender();
-    if (state.lights.some((l) => l.identifyUntil > now)) setTimeout(sync, 250);
+    if (getLights().some((l) => l.identifyUntil > now)) setTimeout(sync, 250);
   }
 
   function flash(targets) {  // Tô sáng đường mesh khi có gói

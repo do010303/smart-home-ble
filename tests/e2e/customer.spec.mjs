@@ -1,4 +1,4 @@
-import { DEMO, PLAN_PNG, dragAny, dragOnMap, expect, loginDemo, mapPoint, registerUser, roomBounds, roomNames, test } from './fixtures.mjs';
+import { DEMO, PLAN_PNG, dragAny, dragOnMap, expect, loginDemo, mapPoint, registerUser, roomBounds, roomNames, tapMap, test } from './fixtures.mjs';
 
 // Kịch bản E2E theo góc nhìn khách hàng (mã E01–E14 khớp docs/TEST_CASES.md).
 
@@ -11,7 +11,7 @@ test('E01 Chưa đăng nhập → chuyển sang trang đăng nhập, xong quay l
   await expect(page.locator('#view-title')).toHaveText('Thiết bị');
 });
 
-test('E02 Khách mới: nhà trống → chọn mẫu Studio → chỉnh → thêm đèn cho từng phòng → vào nhà', async ({ page }) => {
+test('E02 Khách mới: nhà trống → chọn mẫu Studio → quét đèn, chạm đúng chỗ đặt trong từng phòng → vào nhà', async ({ page, isMobile }) => {
   await registerUser(page);
   await expect(page.locator('#onboarding')).toBeVisible();          // nhà trống: thẻ hướng dẫn 3 bước
   await expect(page.locator('#welcome-dialog')).toBeHidden();
@@ -19,22 +19,29 @@ test('E02 Khách mới: nhà trống → chọn mẫu Studio → chỉnh → th�
   await page.getByRole('button', { name: 'Tạo sơ đồ nhà' }).click();
   await page.getByRole('button', { name: /Chọn mẫu căn hộ/ }).click();
   await page.locator('[data-template="studio"]').click();
-  await expect(page.locator('#fp-editor')).toBeVisible();          // mẫu mở thẳng chế độ sửa để chỉnh
+  await expect(page.locator('#fp-editor')).toBeVisible();          // mẫu mở thẳng chế độ sửa, chỉ có khung phòng
   await expect.poll(() => roomNames(page)).toEqual(['Không gian chính', 'Phòng tắm', 'Bếp']);
+  await expect(page.locator('#floorplan-svg [data-fp-light]')).toHaveCount(0);
+
+  await page.locator('#fp-scan-open').click();   // cách 1: chọn đèn → chạm chỗ đặt
+  const panel = page.locator('#fp-scan');
+  await expect(panel).toBeVisible();
+  await panel.locator('.fp-scan-item[data-uuid]').first().getByRole('button', { name: 'Đặt lên sơ đồ' }).click();
+  await expect(page.locator('#fp-scan-hint')).toContainText('Chạm vào');
+  await tapMap(page, isMobile, 82, 65);                               // trong Bếp
+  await expect(page.locator('#toast')).toContainText('vào Bếp');
+  await expect(page.locator('#fp-light-form')).toBeVisible();          // đèn mới được chọn sẵn để đổi tên
+  await expect(page.locator('#fp-light-room')).toHaveValue('kitchen');
+
+  await tapMap(page, isMobile, 30, 40);                               // cách 2: chạm chỗ trong phòng → Thêm đèn vào chỗ này
+  await page.getByRole('button', { name: '＋ Thêm đèn vào chỗ này' }).click();
+  await expect(page.locator('#fp-scan-hint')).toContainText('Không gian chính');
+  await panel.locator('.fp-scan-item[data-uuid]').first().getByRole('button', { name: 'Thêm vào đây' }).click();
+  await expect(page.locator('#toast')).toContainText('vào Không gian chính');
   await page.locator('#fp-done').click();
 
-  const dlg = page.locator('#lights-dialog');                       // bước 2: thêm đèn cho từng phòng
-  await expect(dlg).toBeVisible();
-  await expect(dlg.locator('#setup-lights > li')).toHaveCount(6);
-  await expect(dlg.getByRole('button', { name: 'Để sau, vào nhà' })).toBeVisible();
-  const first = dlg.locator('#setup-lights > li').nth(0);
-  await first.locator('select').selectOption('kitchen');
-  await first.getByRole('button', { name: 'Thêm', exact: true }).click();
-  await expect(first).toContainText('Đã thêm vào Bếp');
-  await dlg.locator('#setup-lights > li').nth(1).getByRole('button', { name: 'Thêm', exact: true }).click();
-  await dlg.getByRole('button', { name: 'Xong · vào nhà (2 đèn)' }).click();
-
   await expect(page.locator('#onboarding')).toBeHidden();
+  await expect(page.locator('#toast')).toContainText('Nhà bạn có 2 đèn');
   await expect(page.locator('#rooms .light-row')).toHaveCount(2);
   await expect(page.locator('#rooms .room-card[data-room="kitchen"] .light-row')).toHaveCount(1);
   await page.reload();                                               // tải lại: vẫn là nhà của khách, không quay lại bước đầu
@@ -51,7 +58,7 @@ test('E03 Tự vẽ từ đầu: thêm phòng, đổi tên, xoá rồi hoàn tá
   await expect.poll(() => roomNames(page)).toEqual(['Phòng khách']);
 
   await page.locator('#fp-add-type').selectOption('bedroom');
-  await page.getByRole('button', { name: '+ Thêm phòng' }).click();
+  await page.locator('#fp-add-room').click();
   await expect.poll(() => roomNames(page)).toEqual(['Phòng khách', 'Phòng ngủ']);
   await expect(page.locator('#fp-room-form')).toBeVisible();
 
@@ -60,7 +67,7 @@ test('E03 Tự vẽ từ đầu: thêm phòng, đổi tên, xoá rồi hoàn tá
   await page.locator('#fp-room-name').blur();
   await expect.poll(() => roomNames(page)).toContain('Phòng bé Na');
 
-  await page.getByRole('button', { name: 'Xoá phòng' }).click();
+  await page.getByRole('button', { name: 'Xoá phòng', exact: true }).click();
   await page.locator('#confirm-ok').click();
   await expect.poll(() => roomNames(page)).toEqual(['Phòng khách']);
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
@@ -218,10 +225,10 @@ test('E15 Tải ảnh bản vẽ làm nền, chỉnh độ đậm, bỏ ảnh / 
   await expect(page.locator('#fp-room-size')).toHaveText('0 đèn');
   await page.locator('#fp-done').click();
   await page.reload();                                               // ảnh được lưu
-  await page.locator('#ob-next').click();                            // đang ở bước 2
-  await expect(page.locator('#lights-dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('homemesh-home-v2:')))).layout);
+  await expect(page.locator('#ob-next')).toHaveText('Quét & đặt đèn');   // đang ở bước 2
+  await page.locator('#ob-next').click();
+  await expect(page.locator('#fp-scan')).toBeVisible();              // mở Sửa sơ đồ + khung quét
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('homemesh-home-v2:')))).levels[0].layout);
   expect(saved.background.src).toMatch(/^data:image\/jpeg;base64,/);
 });
 
@@ -306,6 +313,7 @@ test('E20 Nhà chưa có đèn: bỏ qua bước thêm đèn, mọi màn hình v
   await page.getByRole('button', { name: 'Tạo sơ đồ nhà' }).click();
   await page.getByRole('button', { name: /Tự vẽ từ đầu/ }).click();
   await page.locator('#fp-done').click();
+  await expect(page.locator('#onboarding')).toBeVisible();           // chưa có đèn: nhắc bước 2
   await page.getByRole('button', { name: 'Để sau, vào nhà' }).click();
   await expect(page.locator('#onboarding')).toBeHidden();
   await page.locator('#fp-all-on').click();
@@ -386,7 +394,7 @@ test('E23 Ảnh bản vẽ to / dài: Chỉnh ảnh → kéo dời, kéo góc, n
   await expect(img).toHaveAttribute('height', /^30\.6/);               // vừa khung, giữ tỉ lệ 3:1
   expect((await box()).width).toBe(92);
 
-  await page.getByRole('button', { name: '✥ Chỉnh ảnh' }).click();
+  await page.locator('#fp-bg-adjust').click();
   await expect(page.locator('#floorplan-svg [data-bg-move]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Phóng to ảnh' }).click();
   expect((await box()).width).toBeCloseTo(101.2, 1);                   // +10 %, quanh tâm
@@ -436,19 +444,10 @@ test('E24 Đổi cỡ phòng bằng cách kéo cạnh (chuột / ngón tay): c�
   await loginDemo(page);
   await page.getByRole('button', { name: '✏️ Sửa sơ đồ' }).click();
   await page.locator('#floorplan-svg').scrollIntoViewIfNeeded();
-  const cdp = isMobile ? await page.context().newCDPSession(page) : null;
-  const drag = async (from, to) => {  // máy tính: chuột; điện thoại: sự kiện chạm thật
-    if (!isMobile) return dragOnMap(page, from, to);
-    const a = await mapPoint(page, from.x, from.y);
-    const z = await mapPoint(page, to.x, to.y);
-    const touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y }] : [] });
-    await touch('touchStart', a);
-    for (let i = 1; i <= 10; i++) await touch('touchMove', { x: a.x + (z.x - a.x) * i / 10, y: a.y + (z.y - a.y) * i / 10 });
-    await touch('touchEnd');
-  };
+  const drag = (from, to) => dragAny(page, isMobile, from, to);  // máy tính: chuột; điện thoại: sự kiện chạm thật
   const bounds = (id) => page.evaluate((rid) => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('homemesh-home-v2:'));
-    return JSON.parse(localStorage.getItem(k)).layout.rooms.find((r) => r.id === rid).bounds;
+    return JSON.parse(localStorage.getItem(k)).levels.flatMap((lv) => lv.layout.rooms).find((r) => r.id === rid).bounds;
   }, id);
 
   await drag({ x: 26, y: 49 }, { x: 26, y: 41 });                    // cạnh dưới phòng ngủ kéo lên
@@ -464,7 +463,7 @@ test('E24 Đổi cỡ phòng bằng cách kéo cạnh (chuột / ngón tay): c�
   await expect.poll(() => bounds('office')).toEqual({ x: 56, y: 50, w: 40, h: 46 });
 });
 
-test('E25 Chọn mẫu nhà = nhà mới chưa có đèn: gỡ đèn cũ (có hỏi lại), vẽ xong → tự thêm đèn', async ({ page }) => {
+test('E25 Chọn mẫu nhà = nhà mới chưa có đèn: gỡ đèn cũ (có hỏi lại), vẽ xong → tự quét & đặt đèn', async ({ page, isMobile }) => {
   await loginDemo(page);
   await expect(page.locator('#rooms .light-row')).toHaveCount(8);
   await page.locator('#fp-templates').evaluate((b) => b.click());
@@ -480,38 +479,356 @@ test('E25 Chọn mẫu nhà = nhà mới chưa có đèn: gỡ đèn cũ (có h�
   await expect.poll(() => roomNames(page)).toEqual(['Không gian chính', 'Phòng tắm', 'Bếp']);
   await expect(page.locator('#floorplan-svg [data-light]')).toHaveCount(0);   // không có đèn tạo sẵn
   await page.locator('#fp-done').click();
-  const dlg = page.locator('#lights-dialog');                        // sang bước thêm đèn như khách mới
-  await expect(dlg).toBeVisible();
-  const first = dlg.locator('#setup-lights > li').nth(0);
-  await first.locator('select').selectOption('kitchen');
-  await first.getByRole('button', { name: 'Thêm', exact: true }).click();
-  await dlg.getByRole('button', { name: 'Xong · vào nhà (1 đèn)' }).click();
+  await expect(page.locator('#ob-next')).toHaveText('Quét & đặt đèn');   // sang bước thêm đèn như khách mới
+  await page.locator('#ob-next').click();
+  await page.locator('#fp-scan .fp-scan-item[data-uuid]').first().getByRole('button', { name: 'Đặt lên sơ đồ' }).click();
+  await tapMap(page, isMobile, 82, 65);
+  await expect(page.locator('#toast')).toContainText('vào Bếp');
+  await page.locator('#fp-done').click();
   await expect(page.locator('#rooms .light-row')).toHaveCount(1);
   await page.reload();
   await expect(page.locator('#rooms .light-row')).toHaveCount(1);
 });
 
-test('E26 Ảnh bản vẽ phóng to quá khung: phòng kéo rộng ra theo ảnh được, khung vẽ nới theo', async ({ page, isMobile }) => {
+test('E26 Ảnh bản vẽ phóng to tràn khung (cắt lề): khung nhìn giữ nguyên nên bản vẽ to lên; phòng vẫn kéo ra quá khung cũ, khung nới theo phòng', async ({ page, isMobile }) => {
   await registerUser(page);
   await page.getByRole('button', { name: 'Tạo sơ đồ nhà' }).click();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /Tải ảnh bản vẽ nhà/ }).click();
   await (await chooser).setFiles({ name: 'ban-ve.png', mimeType: 'image/png', buffer: PLAN_PNG });
-  await page.getByRole('button', { name: '✥ Chỉnh ảnh' }).click();
+  await page.locator('#fp-bg-adjust').click();
   for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Phóng to ảnh' }).click();   // ảnh ~148 đơn vị, tràn khung 4–96
   await page.getByRole('button', { name: '✓ Xong chỉnh ảnh' }).click();
   const box = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('homemesh-home-v2:'));
-    return JSON.parse(localStorage.getItem(k)).layout.background.box;
+    return JSON.parse(localStorage.getItem(k)).levels[0].layout.background.box;
   });
   expect(box.x + box.w).toBeGreaterThan(115);
   const viewRight = async () => { const v = (await page.locator('#floorplan-svg').getAttribute('viewBox')).split(' ').map(Number); return v[0] + v[2]; };
-  expect(await viewRight()).toBeGreaterThan(115);                    // khung nhìn nới ra phủ hết ảnh
+  expect(await viewRight()).toBeLessThanOrEqual(100);                // khung nhìn giữ nguyên: ảnh tràn ra ngoài, bản vẽ to lên
 
-  await page.locator('#floorplan-svg').scrollIntoViewIfNeeded();
-  await dragAny(page, isMobile, { x: 70.4, y: 40 }, { x: 110.4, y: 40 });   // cạnh phải phòng (20..70) kéo qua mép khung cũ
-  expect(await roomBounds(page, 'living')).toEqual({ x: 20, y: 20, w: 90, h: 40 });
-  await page.locator('#fp-done').click();                            // xong: sơ đồ vẫn hiện đủ phòng rộng
-  await page.keyboard.press('Escape');
-  expect(await viewRight()).toBeGreaterThanOrEqual(110);
+  await dragAny(page, isMobile, { x: 70.4, y: 40 }, { x: 99.4, y: 40 });    // cạnh phải phòng (20..70) kéo qua mép khung 96
+  const wide = await roomBounds(page, 'living');                       // chạm trên điện thoại có thể lệch 1 ô lưới
+  expect(wide.x).toBe(20);
+  expect(wide.x + wide.w).toBeGreaterThan(96);
+  expect(await viewRight()).toBeGreaterThan(100);                    // khung nới theo phòng để vẫn thấy đủ phòng
+  await page.locator('#fp-done').click();
+  expect(await viewRight()).toBeGreaterThan(100);
+});
+
+test('E27 Sửa sơ đồ: chạm đèn → đổi tên, nháy thử, đổi phòng, gỡ đèn bằng nút 🗑 ngay trên sơ đồ', async ({ page, isMobile }) => {
+  await loginDemo(page);
+  await page.getByRole('button', { name: '✏️ Sửa sơ đồ' }).click();
+  await tapMap(page, isMobile, 26, 70);                               // đèn L1 (phòng khách)
+  const form = page.locator('#fp-light-form');
+  await expect(form).toBeVisible();
+  await expect(page.locator('#fp-room-form')).toBeHidden();
+  await expect(page.locator('#fp-light-info')).toHaveText('L1');
+  await expect(page.locator('#fp-light-room')).toHaveValue('living');
+  await expect(page.locator('[data-fp-light="L1"]')).toHaveClass(/is-selected/);
+  await page.locator('#fp-light-name').fill('Đèn trần khách');
+  await page.locator('#fp-light-name').press('Enter');
+  await expect(page.locator('#rooms')).toContainText('Đèn trần khách');
+  await form.getByRole('button', { name: 'Nháy thử' }).click();
+  await expect(page.locator('#toast')).toContainText('đang nháy');
+  await page.locator('#fp-light-room').selectOption('bedroom');        // đổi phòng bằng ô chọn (không cần kéo)
+  await expect(page.locator('#toast')).toContainText('sang Phòng ngủ');
+  await expect(page.locator('#rooms .room-card[data-room="bedroom"] .light-row')).toHaveCount(3);
+
+  const del = page.locator('#fp-sel-delete');
+  await expect(del).toHaveText('🗑 Gỡ đèn');
+  await del.click();
+  await expect(page.locator('#confirm-alt')).toBeHidden();
+  await page.locator('#confirm-cancel').click();                       // huỷ: đèn còn
+  await expect(page.locator('#rooms .light-row')).toHaveCount(8);
+  await del.click();
+  await page.getByRole('button', { name: 'Gỡ đèn', exact: true }).last().click();
+  await expect(page.locator('#rooms .light-row')).toHaveCount(7);
+  await expect(page.locator('[data-fp-light="L1"]')).toHaveCount(0);
+  await expect(form).toBeHidden();
+  await expect(del).toBeHidden();
+
+  await tapMap(page, isMobile, 84, 16);                               // đèn L4 (góc trên, không bị toast che) → phím Delete (máy tính)
+  if (!isMobile) {
+    await page.keyboard.press('Delete');
+    await page.locator('#confirm-ok').click();
+    await expect(page.locator('#rooms .light-row')).toHaveCount(6);
+  }
+});
+
+test('E28 Xoá phòng có đèn: giữ đèn hoặc gỡ cả đèn; bỏ nội thất; hoàn tác', async ({ page, isMobile }) => {
+  await loginDemo(page);
+  await page.getByRole('button', { name: '✏️ Sửa sơ đồ' }).click();
+  const furniture = () => page.locator('#floorplan-svg .fp-furniture > *').count();
+  const all = await furniture();
+
+  await tapMap(page, isMobile, 36, 44);                               // chọn Phòng ngủ
+  await expect(page.locator('#fp-room-name')).toHaveValue('Phòng ngủ');
+  await expect(page.locator('#fp-sel-delete')).toHaveText('🗑 Xoá phòng');
+  await page.getByRole('button', { name: 'Bỏ nội thất' }).click();
+  await expect.poll(furniture).toBeLessThan(all);
+  await expect(page.getByRole('button', { name: 'Bỏ nội thất' })).toBeHidden();
+  await page.locator('#fp-undo').click();
+  await expect.poll(furniture).toBe(all);
+
+  await tapMap(page, isMobile, 36, 44);
+  await page.locator('#fp-sel-delete').click();
+  await expect(page.locator('#confirm-message')).toContainText('Phòng có 2 đèn');
+  await page.getByRole('button', { name: 'Xoá phòng, giữ đèn' }).click();
+  await expect.poll(() => roomNames(page)).not.toContain('Phòng ngủ');
+  await expect(page.locator('#rooms .light-row')).toHaveCount(8);     // 2 đèn chuyển sang phòng bên
+  await page.locator('#fp-undo').click();
+  await expect.poll(() => roomNames(page)).toContain('Phòng ngủ');
+
+  await tapMap(page, isMobile, 58, 60);                               // chọn Phòng làm việc (2 đèn)
+  await expect(page.locator('#fp-room-name')).toHaveValue('Phòng làm việc');
+  await page.locator('#fp-sel-delete').click();
+  await page.getByRole('button', { name: 'Xoá phòng và gỡ 2 đèn' }).click();
+  await expect.poll(() => roomNames(page)).not.toContain('Phòng làm việc');
+  await expect(page.locator('#rooms .light-row')).toHaveCount(6);
+  await page.reload();
+  await expect(page.locator('#rooms .light-row')).toHaveCount(6);
+});
+
+
+test('E29 Nhân bản phòng (nút ⧉): phòng giống hệt, tên đánh số tiếp, chưa có đèn; hoàn tác', async ({ page, isMobile }) => {
+  await loginDemo(page);
+  await page.getByRole('button', { name: '✏️ Sửa sơ đồ' }).click();
+  const furniture = () => page.locator('#floorplan-svg .fp-furniture > *').count();
+  const before = await furniture();
+  await tapMap(page, isMobile, 36, 44);                               // chọn Phòng ngủ
+  await page.getByRole('button', { name: '⧉ Nhân bản' }).click();
+  await expect(page.locator('#toast')).toContainText('Phòng ngủ 2');
+  await expect.poll(() => roomNames(page)).toContain('Phòng ngủ 2');
+  await expect(page.locator('#fp-room-name')).toHaveValue('Phòng ngủ 2');   // phòng mới được chọn sẵn
+  await expect(page.locator('#fp-room-size')).toHaveText('0 đèn');
+  await expect.poll(furniture).toBeGreaterThan(before);               // nội thất nhân theo
+  await expect(page.locator('#rooms .light-row')).toHaveCount(8);
+  await page.locator('#fp-undo').click();
+  await expect.poll(() => roomNames(page)).not.toContain('Phòng ngủ 2');
+});
+
+test('E30 Đèn mất kết nối: mất điện → báo trên Nhà, kiểm tra lại; bị reset → quét thêm lại đúng chỗ; hỏng → gỡ', async ({ page }) => {
+  await loginDemo(page, 'index.html?view=mesh&nowelcome');
+  const fault = async (light, kind) => {                              // Giả lập sự cố (Cài đặt → Mạng & gateway)
+    await page.goto('index.html?view=mesh&nowelcome');
+    await page.locator('#fault-light').selectOption(light);
+    await page.locator('#fault-kind').selectOption(kind);
+    await page.locator('#fault-apply').click();
+    await page.locator('#fault-check').click();
+    await page.goto('index.html?view=home&nowelcome');
+  };
+  const banner = page.locator('#offline-banner');
+
+  await fault('L3', 'power');                                         // 1) mất điện
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('1 đèn mất kết nối');
+  await expect(banner.locator('[data-lost="L3"]')).toContainText('Bếp & Bàn ăn');
+  await expect(page.locator('#summary')).toContainText('1 đèn mất kết nối');
+  await expect(page.locator('#rooms .light-row[data-light="L3"]')).toHaveClass(/is-lost/);
+  await expect(page.locator('#floorplan-svg [data-fp-light="L3"]')).toHaveClass(/is-lost/);
+  await page.locator('#rooms .room-card[data-room="kitchen"] .room-lights summary').click();
+  await page.locator('#rooms .light-row[data-light="L3"] .switch-row').click();   // bấm đèn đang mất kết nối
+  await expect(page.locator('#toast')).toContainText('không phản hồi');
+  await banner.locator('[data-lost="L3"]').getByRole('button', { name: 'Kiểm tra lại' }).click();
+  await expect(page.locator('#toast')).toContainText('vẫn không phản hồi');
+  await fault('L3', '');                                              // cấp điện lại
+  await expect(banner).toBeHidden();
+
+  await fault('L5', 'reset');                                         // 2) bị reset → quét để thêm lại
+  const pos = await page.locator('[data-fp-light="L5"] circle').first().getAttribute('cx');
+  await banner.locator('[data-lost="L5"]').getByRole('button', { name: 'Quét để thêm lại' }).click();
+  await expect(page.locator('#fp-scan')).toBeVisible();
+  const again = page.locator('#fp-scan .fp-scan-item.is-again');
+  await expect(again).toContainText('Đèn cũ bị reset');
+  await again.getByRole('button', { name: 'Thêm lại' }).click();
+  await expect(page.locator('#toast')).toContainText('Đã thêm lại');
+  await expect(banner).toBeHidden();
+  await expect(page.locator('[data-fp-light="L5"] circle').first()).toHaveAttribute('cx', pos);   // đúng chỗ cũ
+  await page.locator('#fp-done').click();
+
+  await fault('L8', 'broken');                                        // 3) hỏng phần cứng → gỡ
+  await banner.locator('[data-lost="L8"]').getByRole('button', { name: 'Gỡ đèn' }).click();
+  await page.locator('#confirm-ok').click();
+  await expect(banner).toBeHidden();
+  await expect(page.locator('#rooms .light-row')).toHaveCount(7);
+});
+
+test('E31 Nhà nhiều tầng: thêm Tầng 2 từ mẫu, đổi tên, đặt đèn; chuyển tầng; Tắt toàn nhà cả 2 tầng; xoá tầng', async ({ page, isMobile }) => {
+  await loginDemo(page);
+  const tabs = page.locator('#level-tabs');
+  await expect(tabs.locator('[data-level]')).toHaveCount(1);
+  await expect(tabs).toContainText('Tầng 1');
+  await tabs.getByRole('button', { name: '＋ Thêm tầng' }).click();
+  await expect(tabs.locator('[data-level="f2"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#fp-editor')).toBeVisible();
+  await expect(page.locator('#floorplan-svg [data-fp-light]')).toHaveCount(0);   // tầng mới chưa có đèn
+  await page.locator('#fp-templates').click();
+  await page.locator('[data-template="studio"]').click();              // tầng chưa có đèn → không hỏi lại
+  await expect(page.locator('#rooms .level-head')).toHaveText(['🏢 Tầng 1', '🏢 Tầng 2']);
+  await page.locator('#fp-level-name').fill('Tầng lửng');
+  await page.locator('#fp-level-name').press('Enter');
+  await expect(tabs.locator('[data-level="f2"]')).toContainText('Tầng lửng');
+
+  await page.locator('#fp-scan-open').click();
+  await page.locator('#fp-scan .fp-scan-item[data-uuid]').first().getByRole('button', { name: 'Đặt lên sơ đồ' }).click();
+  await tapMap(page, isMobile, 82, 65);                               // Bếp của tầng lửng
+  await expect(page.locator('#toast')).toContainText('vào Bếp');
+  await page.locator('#fp-done').click();
+  await expect(tabs.locator('[data-level="f2"]')).toContainText('1 đèn');
+  await expect(page.locator('#floorplan-svg [data-fp-light]')).toHaveCount(1);
+  await tabs.locator('[data-level="f1"]').click();                    // chuyển tầng: sơ đồ chỉ vẽ tầng đó
+  await expect(page.locator('#floorplan-svg [data-fp-light]')).toHaveCount(8);
+  await page.locator('#fp-all-off').click();                          // chung một mạng: tắt cả 9 đèn
+  await expect(page.locator('#summary')).toContainText('0/9');
+
+  await page.reload();                                                // lưu đủ tầng, nhớ tầng đang xem
+  await expect(tabs.locator('[data-level]')).toHaveCount(2);
+  await expect(tabs.locator('[data-level="f1"]')).toHaveAttribute('aria-selected', 'true');
+  await tabs.locator('[data-level="f2"]').click();
+  await page.getByRole('button', { name: '✏️ Sửa sơ đồ' }).click();
+  await page.getByRole('button', { name: 'Xoá tầng' }).click();
+  await expect(page.locator('#confirm-message')).toContainText('gỡ 1 đèn');
+  await page.locator('#confirm-ok').click();
+  await expect(tabs.locator('[data-level]')).toHaveCount(1);
+  await expect(page.locator('#rooms .light-row')).toHaveCount(8);
+  await expect(page.locator('#rooms .level-head')).toHaveCount(0);
+});
+
+test('E34 Người mới: hướng dẫn từng bước trong Sửa sơ đồ (bản vẽ → căn ảnh → vẽ phòng → quét đèn → Xong), tự đánh dấu ✓', async ({ page, isMobile }) => {
+  await registerUser(page);
+  await page.getByRole('button', { name: 'Tạo sơ đồ nhà' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /Tải ảnh bản vẽ nhà/ }).click();
+  await (await chooser).setFiles({ name: 'ban-ve.png', mimeType: 'image/png', buffer: PLAN_PNG });
+  const guide = page.locator('#fp-guide');
+  await expect(guide).toBeVisible();                                  // người mới: tự hiện
+  await expect(guide).toContainText('bước 2/5');                      // bản vẽ đã có → ✓ bước 1
+  await expect(guide.locator('[data-guide-step="plan"]')).toHaveClass(/is-done/);
+  await expect(guide.locator('.is-current')).toContainText('Căn ảnh');
+  await guide.getByRole('button', { name: 'Bỏ qua bước này' }).click();
+  await expect(guide.locator('.is-current')).toContainText('Vẽ phòng');
+  await guide.getByRole('button', { name: '+ Thêm phòng' }).click();  // "Làm ngay" bấm đúng nút trên thanh công cụ
+  await expect(guide.locator('.is-current')).toContainText('Quét & đặt đèn');
+  await guide.getByRole('button', { name: '📡 Quét & thêm đèn' }).click();
+  await expect(page.locator('#fp-scan')).toBeVisible();
+  await page.locator('#fp-scan .fp-scan-item[data-uuid]').first().getByRole('button', { name: 'Đặt lên sơ đồ' }).click();
+  await tapMap(page, isMobile, 40, 40);
+  await expect(page.locator('#toast')).toContainText('Đã thêm');
+  await expect(guide.locator('.is-current')).toContainText('Bấm Xong');
+  await guide.getByRole('button', { name: 'Xong', exact: true }).click();
+  await expect(page.locator('#onboarding')).toBeHidden();
+  await expect(page.locator('#rooms .light-row')).toHaveCount(1);
+
+  await page.locator('#fp-edit').click();                             // đã xong lần đầu: không tự hiện, mở bằng ❓
+  await expect(guide).toBeHidden();
+  await page.getByRole('button', { name: '❓ Hướng dẫn' }).click();
+  await expect(guide).toBeVisible();
+  await guide.getByRole('button', { name: 'Ẩn hướng dẫn' }).click();
+  await expect(guide).toBeHidden();
+});
+
+test('E35 Ảnh bản vẽ phóng to tràn khung; phóng to thêm khung nhìn (nút + / chụm 2 ngón), thêm phòng to theo khung, kéo chỗ trống để dời, ⤢ xem toàn bộ', async ({ page, isMobile }) => {
+  await registerUser(page);
+  await page.getByRole('button', { name: 'Tạo sơ đồ nhà' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /Tải ảnh bản vẽ nhà/ }).click();
+  await (await chooser).setFiles({ name: 'ban-ve.png', mimeType: 'image/png', buffer: PLAN_PNG });
+  await page.locator('#fp-bg-adjust').click();
+  for (let i = 0; i < 12; i++) await page.getByRole('button', { name: 'Phóng to ảnh' }).click();   // ảnh ~ 290 đơn vị
+  await page.locator('#fp-bg-adjust').click();
+  const vb = async () => (await page.locator('#floorplan-svg').getAttribute('viewBox')).split(' ').map(Number);
+  const full = await vb();
+  expect(full[2]).toBeLessThanOrEqual(100);                          // ảnh to tràn khung (cắt lề), khung nhìn giữ nguyên
+  const bgw = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('homemesh-home-v2:')))).levels[0].layout.background.box.w);
+  expect(bgw).toBeGreaterThan(250);
+
+  if (isMobile) {                                                     // chụm 2 ngón (sự kiện chạm thật)
+    const cdp = await page.context().newCDPSession(page);
+    await page.locator('#floorplan-svg').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const pt = await mapPoint(page, 50, 80);                         // chụm ở vùng còn trống (dưới phòng)
+    const cx = pt.x;
+    const cy = pt.y;
+    const touch = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: d === null ? [] : [{ x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 }] });
+    await touch('touchStart', 30);
+    for (let d = 40; d <= 130; d += 10) await touch('touchMove', d);
+    await touch('touchEnd', null);
+  } else {
+    await page.getByRole('button', { name: 'Phóng to sơ đồ' }).click();
+    await page.getByRole('button', { name: 'Phóng to sơ đồ' }).click();
+  }
+  await expect.poll(async () => (await vb())[2]).toBeLessThan(full[2] / 2);   // phóng to ≥ 2 lần
+  const z = await vb();
+
+  await page.locator('#fp-add-room').click();                         // phòng mới to theo khung đang xem, nằm trong khung
+  const added = await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('homemesh-home-v2:'));
+    const rooms = JSON.parse(localStorage.getItem(k)).levels[0].layout.rooms;
+    return rooms[rooms.length - 1].bounds;
+  });
+  expect(added.w).toBeGreaterThan(z[2] * 0.15);
+  expect(added.x).toBeGreaterThanOrEqual(z[0] - 1);
+  expect(added.x + added.w).toBeLessThanOrEqual(z[0] + z[2] + 1);
+
+  await page.getByRole('button', { name: 'Xem toàn bộ sơ đồ' }).click();
+  await expect.poll(async () => (await vb())[2]).toBeCloseTo(full[2], 0);
+  await expect(page.locator('#fp-zoom-level')).toHaveText('1.0×');
+});
+
+test('E36 Quét không thấy đèn: hướng dẫn xử lý, thêm bằng mã trên thân đèn, cắm thêm đèn mới (mô phỏng) để thêm cho phòng còn lại', async ({ page, isMobile }) => {
+  await registerUser(page);
+  await page.getByRole('button', { name: 'Tạo sơ đồ nhà' }).click();
+  await page.getByRole('button', { name: /Chọn mẫu căn hộ/ }).click();
+  await page.locator('[data-template="studio"]').click();
+  await page.locator('#fp-scan-open').click();
+  const help = page.locator('#fp-scan-help');
+  await help.locator('summary').click();
+  await expect(help).toContainText('bật – tắt công tắc 5 lần');
+
+  await page.locator('#fp-scan-code').fill('9999');                   // mã sai
+  await page.getByRole('button', { name: 'Thêm bằng mã' }).click();
+  await expect(page.locator('#toast')).toContainText('Không thấy đèn mã 9999');
+  await page.locator('#fp-scan-code').fill('11d0');                   // mã in trên đèn LED Panel (A4C1-38F2-11D0)
+  await page.locator('#fp-scan-code').press('Enter');
+  await expect(page.locator('#fp-scan-hint')).toContainText('Chạm vào');
+  await tapMap(page, isMobile, 82, 65);
+  await expect(page.locator('#toast')).toContainText('vào Bếp');
+
+  await expect(help).toHaveAttribute('open', '');                     // hướng dẫn vẫn mở
+  await page.getByRole('button', { name: '🔌 Cắm thêm 1 đèn mới' }).click();
+  await expect(page.locator('#toast')).toContainText('đang chờ ghép nối');
+  const code = (await page.locator('#toast').textContent()).match(/mã ([0-9A-F]{4})/)[1];
+  const plugged = page.locator('#fp-scan .fp-scan-item[data-uuid]', { hasText: `mã ${code}` });
+  await plugged.getByRole('button', { name: 'Đặt lên sơ đồ' }).click();
+  await tapMap(page, isMobile, 82, 20);                               // Phòng tắm
+  await expect(page.locator('#toast')).toContainText('vào Phòng tắm');
+  await page.locator('#fp-done').click();
+  await expect(page.locator('#rooms .light-row')).toHaveCount(2);
+});
+
+test('E37 Nút ❓ Hướng dẫn luôn ở thanh trên cùng (mọi màn hình): chủ đề + nút làm ngay; thành viên nhà chia sẻ không thấy nút sửa', async ({ page }) => {
+  await loginDemo(page);
+  for (const view of ['home', 'scenes', 'devices', 'settings']) {
+    await page.locator(`.nav-item[data-view="${view}"]`).first().click();
+    await expect(page.locator('#help-btn')).toBeVisible();
+  }
+  await page.locator('#help-btn').click();
+  const help = page.locator('#help-dialog');
+  await expect(help).toBeVisible();
+  await expect(help.locator('.help-topic')).toHaveCount(8);
+  await help.getByRole('button', { name: 'Làm ngay — hướng dẫn từng bước' }).click();   // mở Sửa sơ đồ + hướng dẫn
+  await expect(help).toBeHidden();
+  await expect(page.locator('#fp-editor')).toBeVisible();
+  await expect(page.locator('#fp-guide')).toBeVisible();
+  await page.locator('#fp-done').click();
+
+  await page.locator('#help-btn').click();
+  await help.locator('summary', { hasText: 'Cảnh' }).click();
+  await help.getByRole('button', { name: 'Mở Cảnh' }).click();
+  await expect(page.locator('#view-scenes')).toBeVisible();
+
+  await page.evaluate(() => document.documentElement.dataset.role = 'member');   // như thành viên nhà chia sẻ
+  await page.locator('#help-btn').click();
+  await expect(help.getByRole('button', { name: 'Làm ngay — quét đèn' })).toBeHidden();
+  await expect(help.getByRole('button', { name: 'Xem lại giới thiệu HomeMesh' })).toBeVisible();
 });

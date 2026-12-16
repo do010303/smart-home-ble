@@ -1,10 +1,9 @@
 'use strict';
 
-import { NEW_DEVICE_CANDIDATES, ROOMS } from '../data.js';
+import { ROOMS } from '../data.js';
 import { formatAddress } from '../mesh.js';
-import {
-  SCAN_DURATION_MS, planScan, requestMeshDevice, rssiBars, rssiLabel, webBluetoothSupport
-} from '../scanner.js';
+import { isOffline } from '../health.js';
+import { requestMeshDevice, rssiBars, rssiLabel, webBluetoothSupport } from '../scanner.js';
 
 const bars = (rssi) => {  // HTML vạch sóng 4 thanh theo RSSI
   const n = rssiBars(rssi);
@@ -12,92 +11,10 @@ const bars = (rssi) => {  // HTML vạch sóng 4 thanh theo RSSI
     .map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 };
 
-// Màn hình Thiết bị: quét đèn mới (mô phỏng), thử Web Bluetooth, quản lý đèn trong mạng.
+// Màn hình Thiết bị: mở Quét & thêm đèn trên sơ đồ, thử Web Bluetooth, quản lý đèn trong mạng.
 export function mountDevices(ctx) {
   const { $, state, escapeHtml } = ctx;
-  const scan = { running: false, found: [], timers: [], startedAt: 0, raf: 0 };
   let editingId = null;
-
-  // ------------------------------------------------ Quét mô phỏng
-  function startScan() {  // Bắt đầu quét mô phỏng 6 giây
-    stopScan(false);
-    const taken = state.lights.map((l) => l.uuid).filter(Boolean);
-    const plan = planScan(NEW_DEVICE_CANDIDATES, taken);
-    scan.running = true;
-    scan.found = [];
-    scan.startedAt = performance.now();
-    $('#radar').classList.add('is-scanning');
-    $('#btn-scan').hidden = true;
-    $('#btn-scan-stop').hidden = false;
-    $('#scan-status').textContent = 'Đang quét…';
-    $('#radar').querySelectorAll('.blip').forEach((b) => b.remove());
-
-    plan.forEach((device) => {
-      scan.timers.push(setTimeout(() => {
-        scan.found.push(device);
-        addBlip(device);
-        renderFound();
-      }, device.atMs));
-    });
-    scan.timers.push(setTimeout(() => stopScan(true), SCAN_DURATION_MS));
-    tickProgress();
-    renderFound();
-  }
-
-  function tickProgress() {  // Thanh tiến độ quét mỗi khung hình
-    const pct = Math.min(100, ((performance.now() - scan.startedAt) / SCAN_DURATION_MS) * 100);
-    $('#scan-progress').style.width = `${scan.running ? pct : 0}%`;
-    if (scan.running) scan.raf = requestAnimationFrame(tickProgress);
-  }
-
-  function stopScan(finished) {  // Dừng quét, báo kết quả
-    scan.timers.forEach(clearTimeout);
-    scan.timers = [];
-    cancelAnimationFrame(scan.raf);
-    if (!scan.running) return;
-    scan.running = false;
-    $('#radar').classList.remove('is-scanning');
-    $('#btn-scan').hidden = false;
-    $('#btn-scan').textContent = 'Quét lại';
-    $('#btn-scan-stop').hidden = true;
-    $('#scan-progress').style.width = '0%';
-    $('#scan-status').textContent = finished ? `Xong · thấy ${scan.found.length} thiết bị` : 'Đã dừng';
-    if (finished && scan.found.length === 0) ctx.toast('Không thấy đèn mới. Mọi thiết bị trong vùng phủ sóng đã vào mạng.');
-  }
-
-  // Chấm trên radar: càng mạnh càng gần tâm.
-  function addBlip(device) {
-    const strength = Math.min(1, Math.max(0, (device.rssi + 95) / 55));
-    const radius = 12 + (1 - strength) * 34; // % bán kính
-    const angle = (parseInt(device.uuid.slice(-2), 16) / 255) * Math.PI * 2;
-    const blip = document.createElement('span');
-    blip.className = 'blip';
-    blip.style.left = `${50 + Math.cos(angle) * radius}%`;
-    blip.style.top = `${50 + Math.sin(angle) * radius}%`;
-    blip.title = `${device.model} · ${device.rssi} dBm`;
-    $('#radar').appendChild(blip);
-  }
-
-  function renderFound() {  // Danh sách thiết bị tìm thấy
-    const list = $('#found-list');
-    $('#found-empty').hidden = scan.found.length > 0 || scan.running;
-    list.innerHTML = scan.found.map((d) => `
-      <li class="found-item">
-        <span class="found-icon" aria-hidden="true"></span>
-        <div class="found-info">
-          <strong>${escapeHtml(d.model)}</strong>
-          <small class="mono">UUID ${d.uuid} · fw ${d.fw} · ${d.oob}</small>
-        </div>
-        <div class="found-signal">${bars(d.rssi)}<small class="mono">${d.rssi} dBm</small></div>
-        <button type="button" class="btn btn-primary" data-add="${d.uuid}">Thêm</button>
-      </li>`).join('') + (scan.running ? '<li class="found-item searching"><span class="spinner" aria-hidden="true"></span><small class="muted">Đang lắng nghe beacon…</small></li>' : '');
-  }
-
-  function forget(uuid) {  // Bỏ thiết bị vừa thêm khỏi danh sách quét
-    scan.found = scan.found.filter((d) => d.uuid !== uuid);
-    $('#radar').querySelectorAll('.blip').forEach((b) => { if (b.title.includes(uuid)) b.remove(); });
-    renderFound();
-  }
 
   // ------------------------------------------------ Web Bluetooth
   function renderWebBleSupport() {  // Báo trình duyệt có Web Bluetooth không
@@ -137,7 +54,7 @@ export function mountDevices(ctx) {
       const outOfRange = l.hops > state.settings.ttl;
       return `<tr data-device-row="${l.id}">
         <td><div class="dev-name"><span class="dev-dot" style="--c:${l.on ? 'var(--accent)' : 'var(--surface-3)'}"></span>
-          <div><strong>${escapeHtml(l.name)}</strong><small class="muted">${l.id} · LED ${l.watts} W</small></div></div></td>
+          <div><strong>${escapeHtml(l.name)}</strong><small class="muted">${l.id} · LED ${l.watts} W</small>${isOffline(l) ? ' <span class="tag bad">Mất kết nối</span>' : ''}</div></div></td>
         <td>${room ? `${room.icon} ${room.name}` : l.room}</td>
         <td class="mono">${formatAddress(l.unicast)}</td>
         <td class="mono">${l.fw}</td>
@@ -145,13 +62,12 @@ export function mountDevices(ctx) {
         <td>${l.hops}${outOfRange ? ' <span class="tag warn" title="Xa hơn TTL hiện tại">vượt TTL</span>' : ''}</td>
         <td class="right"><div class="row-actions">
           <button type="button" class="btn small-btn" data-identify="${l.id}">Nháy</button>
-          <button type="button" class="btn small-btn" data-edit="${l.id}">Sửa</button>
-          <button type="button" class="btn small-btn danger" data-remove="${l.id}">Xoá</button>
+          <button type="button" class="btn small-btn edit-only" data-edit="${l.id}">Sửa</button>
+          <button type="button" class="btn small-btn danger edit-only" data-remove="${l.id}">Xoá</button>
         </div></td>
       </tr>`;
     }).join('');
     renderWebBleSupport();
-    renderFound();
   }
 
   function openEdit(id) {  // Mở hộp sửa đèn
@@ -190,15 +106,8 @@ export function mountDevices(ctx) {
   }
 
   // ------------------------------------------------ Sự kiện
-  $('#btn-scan').addEventListener('click', startScan);
-  $('#btn-scan-stop').addEventListener('click', () => stopScan(false));
+  $('#btn-scan').addEventListener('click', () => ctx.openScan());
   $('#btn-webble').addEventListener('click', findRealDevice);
-  $('#found-list').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-add]');
-    if (!btn) return;
-    const device = scan.found.find((d) => d.uuid === btn.dataset.add);
-    if (device) ctx.openProvisioning(device);
-  });
   $('#device-table').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -209,5 +118,5 @@ export function mountDevices(ctx) {
   $('#device-edit-form').addEventListener('submit', saveEdit);
   $('#edit-cancel').addEventListener('click', () => $('#device-edit').close());
 
-  return { render, forget };
+  return { render };
 }

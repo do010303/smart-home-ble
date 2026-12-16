@@ -65,6 +65,10 @@
           <h1 id="view-title">Trang chủ</h1>
         </div>
         <div class="topbar-controls">
+          <!-- Hướng dẫn: luôn sẵn ở mọi màn hình (js/ui/help.js) -->
+          <button type="button" class="help-btn" id="help-btn" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">
+            <span aria-hidden="true">❓</span><span class="help-text">Hướng dẫn</span>
+          </button>
           <!-- Nút chuyển đổi Giao diện Sáng / Tối -->
           <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Đổi giao diện sáng/tối" title="Chuyển chế độ Sáng / Tối">
             <span id="theme-icon">🌙</span> <span id="theme-text">Tối</span>
@@ -91,21 +95,26 @@
           </div>
           <ol class="ob-steps">
             <li data-ob-step="plan"><span class="ob-num">1</span><span><b>Tạo sơ đồ nhà</b><small>Tải ảnh bản vẽ, chọn mẫu căn hộ hoặc tự vẽ</small></span></li>
-            <li data-ob-step="lights"><span class="ob-num">2</span><span><b>Thêm đèn cho từng phòng</b><small>Quét đèn quanh nhà, chọn phòng cho mỗi đèn</small></span></li>
+            <li data-ob-step="lights"><span class="ob-num">2</span><span><b>Quét &amp; đặt đèn lên sơ đồ</b><small>Quét đèn quanh nhà, chạm vào đúng chỗ đèn trong từng phòng</small></span></li>
             <li data-ob-step="done"><span class="ob-num">3</span><span><b>Thử một cảnh</b><small>6 cảnh có sẵn, tạo thêm cảnh của riêng bạn</small></span></li>
           </ol>
           <div class="card-actions">
             <button type="button" class="btn btn-primary" id="ob-next">Tạo sơ đồ nhà</button>
+            <button type="button" class="btn btn-ghost" id="ob-skip" hidden>Để sau, vào nhà</button>
             <button type="button" class="btn btn-ghost" id="ob-demo">Xem thử nhà mẫu</button>
           </div>
         </div>
 
+        <!-- Đèn mất kết nối: báo người dùng tự kiểm tra, quét để thêm lại hoặc gỡ đèn hỏng -->
+        <div class="card offline-banner" id="offline-banner" role="alert" hidden></div>
+
         <div class="home-toolbar">
+          <span class="share-chip" id="share-chip" hidden></span>
           <div class="summary-chips" id="summary" aria-live="polite"></div>
           <div class="floorplan-actions">
             <button class="btn" id="fp-all-on" type="button">Bật toàn nhà</button>
             <button class="btn btn-ghost" id="fp-all-off" type="button">Tắt toàn nhà</button>
-            <button class="btn btn-primary" id="fp-add-light" type="button">+ Thêm đèn</button>
+            <button class="btn btn-primary edit-only" id="fp-add-light" type="button">+ Thêm đèn</button>
           </div>
         </div>
 
@@ -114,26 +123,36 @@
             <div class="card-head">
               <h2>Nhà của tôi</h2>
               <div class="fp-head-actions">
-                <button type="button" class="btn small-btn" id="fp-edit">✏️ Sửa sơ đồ</button>
+                <button type="button" class="btn small-btn edit-only" id="fp-edit">✏️ Sửa sơ đồ</button>
                 <div class="segmented" role="radiogroup" aria-label="Kiểu xem" id="fp-mode">
                   <button type="button" role="radio" data-mode="2d" aria-checked="true">2D</button>
                   <button type="button" role="radio" data-mode="3d" aria-checked="false">3D</button>
                 </div>
               </div>
             </div>
+            <!-- Nhà nhiều tầng: chọn tầng đang xem / thêm tầng (js/levels.js) -->
+            <div class="level-tabs" id="level-tabs" role="tablist" aria-label="Tầng"></div>
             <!-- Thanh công cụ thiết kế nhà (chế độ Sửa sơ đồ) -->
             <div class="fp-editor" id="fp-editor" hidden>
+              <div class="fp-level-bar">
+                <label class="field-inline">Tên tầng <input type="text" id="fp-level-name" maxlength="30" /></label>
+                <button type="button" class="btn btn-ghost btn-danger small-btn" id="fp-level-delete" hidden>Xoá tầng</button>
+              </div>
               <div class="fp-editor-bar">
                 <select id="fp-add-type" aria-label="Loại phòng muốn thêm"></select>
                 <button type="button" class="btn" id="fp-add-room">+ Thêm phòng</button>
                 <button type="button" class="btn btn-ghost icon-text" id="fp-undo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác">↶</button>
                 <button type="button" class="btn btn-ghost icon-text" id="fp-redo" title="Làm lại (Ctrl+Y)" aria-label="Làm lại">↷</button>
+                <button type="button" class="btn" id="fp-scan-open">📡 Quét &amp; thêm đèn</button>
                 <button type="button" class="btn btn-ghost" id="fp-templates">Mẫu nhà…</button>
                 <!-- label gắn thẳng vào ô chọn file: trình duyệt tự mở hộp chọn ảnh (chạy cả Safari iPhone, WebView Android) -->
                 <label class="btn btn-ghost" id="fp-bg-pick" for="fp-bg-file" role="button" tabindex="0">🖼 Ảnh bản vẽ</label>
                 <input type="file" id="fp-bg-file" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true" />
+                <button type="button" class="btn btn-ghost" id="fp-guide-toggle" aria-pressed="false">❓ Hướng dẫn</button>
                 <button type="button" class="btn btn-primary" id="fp-done">Xong</button>
               </div>
+              <!-- Hướng dẫn từng bước cho người mới (js/ui/guide.js) -->
+              <div class="fp-guide" id="fp-guide" hidden></div>
               <div class="fp-bg-tools" id="fp-bg-tools" hidden>
                 <button type="button" class="btn small-btn" id="fp-bg-adjust" aria-pressed="false">✥ Chỉnh ảnh</button>
                 <button type="button" class="btn btn-ghost small-btn icon-text" id="fp-bg-smaller" aria-label="Thu nhỏ ảnh" title="Thu nhỏ ảnh">−</button>
@@ -142,10 +161,45 @@
                 <label class="field-inline">Độ đậm ảnh <input type="range" id="fp-bg-opacity" min="10" max="100" step="5" value="50" /></label>
                 <button type="button" class="btn btn-ghost small-btn" id="fp-bg-remove">Bỏ ảnh</button>
               </div>
+              <!-- Quét & thêm đèn ngay trên sơ đồ (js/ui/scanpanel.js) -->
+              <div class="fp-scan" id="fp-scan" hidden>
+                <div class="fp-scan-head">
+                  <b>📡 Quét đèn quanh nhà</b>
+                  <span class="muted small" id="fp-scan-status"></span>
+                  <button type="button" class="btn btn-ghost small-btn" id="fp-scan-again" hidden>Quét lại</button>
+                  <button type="button" class="icon-btn" id="fp-scan-close" aria-label="Đóng khung quét">✕</button>
+                </div>
+                <div class="progress" aria-hidden="true"><i id="fp-scan-progress"></i></div>
+                <p class="small" id="fp-scan-hint"></p>
+                <ul class="fp-scan-list" id="fp-scan-list" aria-live="polite"></ul>
+                <details class="fp-scan-help" id="fp-scan-help">
+                  <summary>Không thấy đèn của bạn?</summary>
+                  <ol class="small">
+                    <li><b>Bật công tắc / cầu dao</b> cho đèn. Đèn mới chờ ghép nối thường nhấp nháy chậm.</li>
+                    <li>Đèn đã dùng ở nhà khác hoặc vừa thay: <b>bật – tắt công tắc 5 lần</b> để đèn về chế độ chờ ghép nối, rồi bấm <b>Quét lại</b>.</li>
+                    <li>Sóng yếu: đứng gần đèn hoặc gateway hơn rồi quét lại.</li>
+                    <li>Vẫn không thấy: nhập <b>mã in trên thân đèn / hộp đèn</b> (4 ký tự cuối là đủ).</li>
+                  </ol>
+                  <div class="fp-scan-code">
+                    <input type="text" id="fp-scan-code" maxlength="14" placeholder="Mã trên đèn, ví dụ 11D0" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Mã trên đèn" />
+                    <button type="button" class="btn small-btn" id="fp-scan-code-add">Thêm bằng mã</button>
+                  </div>
+                  <p class="small muted fp-scan-sim">Bản demo mô phỏng: <button type="button" class="btn btn-ghost small-btn" id="fp-scan-plug">🔌 Cắm thêm 1 đèn mới</button></p>
+                </details>
+              </div>
             </div>
             <!-- SVG Bản vẽ nhà -->
             <div class="floorplan-stage">
               <svg id="floorplan-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Sơ đồ mặt bằng nhà và vị trí đèn"></svg>
+              <!-- Xoá nhanh thứ đang chọn (phòng / đèn) ngay trên sơ đồ — trên điện thoại không phải cuộn xuống -->
+              <button type="button" class="btn btn-danger small-btn fp-sel-delete" id="fp-sel-delete" hidden>🗑 Xoá phòng</button>
+              <!-- Phóng to khung nhìn (Ctrl + cuộn chuột / chụm 2 ngón cũng được) -->
+              <div class="fp-zoom" id="fp-zoom" role="group" aria-label="Phóng to sơ đồ">
+                <button type="button" class="icon-btn" id="fp-zoom-in" aria-label="Phóng to sơ đồ" title="Phóng to (Ctrl + cuộn chuột / chụm 2 ngón). Dời khung: cuộn chuột, giữ Space rồi kéo, hoặc kéo 2 ngón">+</button>
+                <span class="fp-zoom-level" id="fp-zoom-level">1.0×</span>
+                <button type="button" class="icon-btn" id="fp-zoom-out" aria-label="Thu nhỏ sơ đồ" title="Thu nhỏ">−</button>
+                <button type="button" class="icon-btn" id="fp-zoom-fit" aria-label="Xem toàn bộ sơ đồ" title="Xem toàn bộ">⤢</button>
+              </div>
               <div class="fp3d" id="fp3d" hidden>
                 <canvas aria-label="Mô hình 3D căn hộ, kéo để xoay"></canvas>
                 <div class="fp3d-labels" aria-hidden="true"></div>
@@ -161,7 +215,18 @@
               <label class="field">Tên phòng <input type="text" id="fp-room-name" maxlength="30" /></label>
               <label class="field">Loại phòng <select id="fp-room-type"></select></label>
               <span class="tag" id="fp-room-size"></span>
+              <button type="button" class="btn" id="fp-room-add-light">＋ Thêm đèn vào chỗ này</button>
+              <button type="button" class="btn btn-ghost" id="fp-room-copy" title="Tạo phòng giống hệt (cùng loại, cỡ, nội thất), chưa có đèn">⧉ Nhân bản</button>
+              <button type="button" class="btn btn-ghost" id="fp-room-furniture" title="Bỏ bàn ghế, giường… vẽ sẵn trong phòng này">Bỏ nội thất</button>
               <button type="button" class="btn btn-danger" id="fp-room-delete">Xoá phòng</button>
+            </div>
+            <!-- Đèn đang chọn khi Sửa sơ đồ: đổi tên, nháy thử để tìm đèn thật, gỡ khỏi mạng -->
+            <div class="fp-room-form" id="fp-light-form" hidden>
+              <label class="field">Tên đèn <input type="text" id="fp-light-name" maxlength="40" /></label>
+              <label class="field">Phòng <select id="fp-light-room"></select></label>
+              <span class="tag" id="fp-light-info"></span>
+              <button type="button" class="btn btn-ghost" id="fp-light-blink">Nháy thử</button>
+              <button type="button" class="btn btn-danger" id="fp-light-delete">Gỡ đèn</button>
             </div>
                         <div class="floorplan-options">
               <label class="switch-row"><input type="checkbox" id="fp-glow" checked /><span class="switch" aria-hidden="true"></span>Quầng sáng</label>
@@ -185,28 +250,16 @@
       <!-- THIẾT BỊ: QUÉT & QUẢN LÝ -->
       <section class="view" id="view-devices">
         <div class="devices-layout">
+          <!-- Quét đèn mới đã gộp vào Sửa sơ đồ: quét xong chạm đúng chỗ đặt đèn trên sơ đồ -->
           <div class="card scan-card">
             <div class="card-head">
-              <h2>Quét thiết bị mới</h2>
-              <span class="tag" id="scan-status">Sẵn sàng</span>
+              <h2>Thêm đèn mới</h2>
+              <span class="tag">Quét trên sơ đồ nhà</span>
             </div>
-            <div class="scan-stage">
-              <div class="radar" id="radar" aria-hidden="true">
-                <span class="radar-ring r1"></span><span class="radar-ring r2"></span><span class="radar-ring r3"></span>
-                <span class="radar-sweep"></span>
-                <span class="radar-center">GW</span>
-              </div>
-              <div class="scan-info">
-                <p class="muted">Gateway lắng nghe <b>Unprovisioned Device Beacon</b> của đèn chưa vào mạng (dịch vụ BLE <span class="mono">0x1827</span>) trong 6 giây. Đèn mới cần được cấp điện và ở chế độ chờ ghép nối.</p>
-                <div class="progress" aria-hidden="true"><i id="scan-progress"></i></div>
-                <div class="card-actions">
-                  <button class="btn btn-primary" id="btn-scan" type="button">Bắt đầu quét</button>
-                  <button class="btn btn-ghost" id="btn-scan-stop" type="button" hidden>Dừng</button>
-                </div>
-              </div>
+            <p class="muted">Gateway lắng nghe <b>Unprovisioned Device Beacon</b> của đèn chưa vào mạng (dịch vụ BLE <span class="mono">0x1827</span>). Quét và đặt đèn ngay trên sơ đồ nhà: chọn đèn → chạm vào đúng chỗ đèn trong phòng → app ghép nối 7 bước và gán phòng.</p>
+            <div class="card-actions">
+              <button class="btn btn-primary edit-only" id="btn-scan" type="button">📡 Quét &amp; thêm đèn trên sơ đồ</button>
             </div>
-            <ul class="found-list" id="found-list" aria-live="polite"></ul>
-            <p class="empty small" id="found-empty">Bấm “Bắt đầu quét” để tìm đèn chưa vào mạng.</p>
           </div>
 
           <div class="card">
@@ -247,7 +300,7 @@
             <label class="select-wrap">Phạm vi
               <select id="scene-scope"></select>
             </label>
-            <button type="button" class="btn btn-primary" id="scene-new">+ Tạo cảnh</button>
+            <button type="button" class="btn btn-primary edit-only" id="scene-new">+ Tạo cảnh</button>
           </div>
         </div>
         <div class="scene-grid" id="scene-grid"></div>
@@ -269,11 +322,34 @@
             <div class="card-actions">
               <label class="switch-row"><input type="checkbox" id="gateway-online" checked /><span class="switch" aria-hidden="true"></span>Gateway online</label>
               <button class="btn" id="btn-ping" type="button">Ping toàn mạng</button>
-              <button class="btn btn-primary" id="btn-provision" type="button">+ Thêm đèn</button>
+              <button class="btn btn-primary edit-only" id="btn-provision" type="button">+ Thêm đèn</button>
             </div>
           </div>
 
           <div class="mesh-side">
+            <!-- Giả lập sự cố đèn để demo cảnh báo "đèn mất kết nối" -->
+            <div class="card fault-card edit-only">
+              <div class="card-head">
+                <h2>Giả lập sự cố đèn</h2>
+                <span class="tag warn">Chỉ để demo</span>
+              </div>
+              <p class="muted small">Đặt "tình trạng ngoài đời" cho một đèn. App không biết nguyên nhân: nó chỉ thấy đèn không phản hồi khi gửi lệnh hoặc khi tự kiểm tra (10 giây / lần), rồi báo trên trang Nhà.</p>
+              <div class="field-row">
+                <label class="field">Đèn <select id="fault-light"></select></label>
+                <label class="field">Tình trạng <select id="fault-kind">
+                  <option value="">Bình thường</option>
+                  <option value="power">Mất điện (tắt cầu dao)</option>
+                  <option value="reset">Bị reset (bật tắt nhiều lần)</option>
+                  <option value="broken">Hỏng phần cứng</option>
+                </select></label>
+              </div>
+              <p class="small muted" id="fault-detail"></p>
+              <div class="card-actions">
+                <button class="btn btn-primary" id="fault-apply" type="button">Áp dụng</button>
+                <button class="btn btn-ghost" id="fault-check" type="button">Kiểm tra ngay</button>
+              </div>
+            </div>
+
             <div class="card">
               <div class="card-head">
                 <h2>Độ trễ &amp; Jitter đầu-cuối</h2>
@@ -353,6 +429,40 @@
             </div>
           </div>
 
+          <!-- Chia sẻ nhà: laptop chạy "npm run server" làm server trong nhà (js/ui/share.js) -->
+          <div class="card share-card" id="share-card">
+            <div class="card-head"><h2>Chia sẻ nhà</h2><span class="tag" id="share-status">Chưa chia sẻ</span></div>
+            <div id="share-none">
+              <p class="small muted">Laptop trong nhà chạy <span class="mono">npm run server</span> làm server. Chủ nhà bấm <b>Chia sẻ nhà của tôi</b> rồi tạo mã mời; người trong nhà mở app trên điện thoại (cùng Wi-Fi), nhập <b>địa chỉ server</b> và <b>mã mời</b>.</p>
+              <label class="field">Địa chỉ server <input type="text" id="share-server" placeholder="192.168.1.5:8080" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
+              <div class="card-actions">
+                <button class="btn btn-primary" id="share-start" type="button">Chia sẻ nhà của tôi</button>
+              </div>
+              <div class="field-row share-join-row">
+                <label class="field">Mã mời <input type="text" id="share-code" inputmode="numeric" maxlength="6" placeholder="6 số" autocomplete="off" /></label>
+                <button class="btn" id="share-join" type="button">Tham gia nhà</button>
+              </div>
+            </div>
+            <div id="share-owner" hidden>
+              <p class="small" id="share-owner-info"></p>
+              <div class="field-row">
+                <label class="field">Quyền người được mời <select id="share-role">
+                  <option value="member">Thành viên — chỉ điều khiển đèn, gọi cảnh</option>
+                  <option value="manager">Quản lý — sửa được sơ đồ, đèn, cảnh</option>
+                </select></label>
+                <button class="btn btn-primary" id="share-invite" type="button">Tạo mã mời</button>
+              </div>
+              <div class="share-code" id="share-code-box" hidden></div>
+              <h3 class="small muted share-members-title">Người trong nhà</h3>
+              <ul class="share-members" id="share-members"></ul>
+              <div class="card-actions"><button class="btn btn-danger" id="share-stop" type="button">Dừng chia sẻ</button></div>
+            </div>
+            <div id="share-guest" hidden>
+              <p id="share-guest-info"></p>
+              <div class="card-actions"><button class="btn btn-danger" id="share-leave" type="button">Rời nhà này</button></div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head"><h2>Giao diện</h2></div>
             <div class="field">
@@ -373,12 +483,12 @@
             <p class="small muted">Trạng thái đèn và cài đặt được lưu trong trình duyệt này. Sao lưu ra file để chuyển sang máy khác.</p>
             <div class="card-actions">
               <button class="btn" id="btn-backup" type="button">Sao lưu ra file</button>
-              <label class="btn" for="import-file">Khôi phục từ file</label>
+              <label class="btn edit-only" for="import-file">Khôi phục từ file</label>
               <input type="file" id="import-file" class="file-input" accept="application/json,.json,text/plain" tabindex="-1" aria-hidden="true" />
             </div>
             <div class="card-actions">
               <button class="btn btn-ghost" id="btn-clear-metrics" type="button">Xoá số liệu đo</button>
-              <button class="btn btn-danger" id="btn-factory" type="button">Khôi phục mặc định</button>
+              <button class="btn btn-danger edit-only" id="btn-factory" type="button">Khôi phục mặc định</button>
             </div>
           </div>
 
@@ -516,29 +626,6 @@
     </div>
   </dialog>
 
-  <!-- MODAL: PROVISIONING -->
-  <dialog class="sheet" id="provision-dialog" aria-labelledby="prov-title">
-    <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
-    <div class="sheet-body">
-      <p class="eyebrow">Provisioning BLE Mesh</p>
-      <h2 id="prov-title">Thêm đèn mới</h2>
-      <div id="prov-scan">
-        <p class="muted">Gateway đang quét thiết bị chưa vào mạng…</p>
-        <ul class="candidate-list" id="prov-candidates"></ul>
-      </div>
-      <div id="prov-run" hidden>
-        <p class="small muted" id="prov-meta"></p>
-        <div class="field-row">
-          <label class="field">Tên đèn <input type="text" id="prov-name" maxlength="40" /></label>
-          <label class="field">Phòng <select id="prov-room"></select></label>
-        </div>
-        <ol class="steps" id="prov-steps"></ol>
-        <button class="btn btn-primary full" id="prov-start" type="button">Bắt đầu provisioning</button>
-      </div>
-    </div>
-  </dialog>
-
-
   <!-- MODAL: SỬA THIẾT BỊ -->
   <dialog class="sheet" id="device-edit" aria-labelledby="edit-title">
     <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
@@ -562,6 +649,7 @@
       <p class="muted" id="confirm-message"></p>
       <div class="card-actions">
         <button class="btn btn-danger" type="button" id="confirm-ok">Xác nhận</button>
+        <button class="btn" type="button" id="confirm-alt" hidden></button>
         <button class="btn btn-ghost" type="button" id="confirm-cancel">Huỷ</button>
       </div>
     </div>
@@ -643,6 +731,65 @@
     </div>
   </dialog>
 
+  <!-- MODAL: TRUNG TÂM HƯỚNG DẪN -->
+  <dialog class="sheet" id="help-dialog" aria-labelledby="help-title">
+    <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
+    <div class="sheet-body help">
+      <p class="eyebrow">Trợ giúp</p>
+      <h2 id="help-title">Hướng dẫn sử dụng</h2>
+      <p class="small muted" id="help-role" hidden>Bạn đang ở nhà được chia sẻ: một số việc (sửa sơ đồ, thêm đèn) cần quyền <b>Quản lý</b>.</p>
+      <div class="help-topics">
+        <details class="help-topic" open>
+          <summary>🏠 Tạo sơ đồ nhà</summary>
+          <ol><li><b>✏️ Sửa sơ đồ</b> → <b>🖼 Ảnh bản vẽ</b> (chụp bản vẽ / sổ đỏ) hoặc <b>Mẫu nhà…</b>.</li>
+            <li><b>✥ Chỉnh ảnh</b>: kéo, kéo góc, − / + cho ảnh vừa khung.</li>
+            <li><b>+ Thêm phòng</b>, kéo phòng tới đúng chỗ, kéo <b>cạnh / góc</b> trùng tường. Chạm phòng để đặt tên; <b>⧉ Nhân bản</b> phòng giống nhau.</li>
+            <li>Bấm <b>Xong</b> để lưu.</li></ol>
+          <button type="button" class="btn btn-primary small-btn edit-only" data-help-go="plan">Làm ngay — hướng dẫn từng bước</button>
+        </details>
+        <details class="help-topic">
+          <summary>💡 Thêm đèn cho từng phòng</summary>
+          <ol><li>Bật điện cho đèn mới → <b>📡 Quét &amp; thêm đèn</b>.</li>
+            <li>Chọn đèn (<b>Nháy thử</b> để biết đèn nào) → <b>Đặt lên sơ đồ</b> → chạm đúng chỗ đèn trong phòng.</li>
+            <li>Không thấy đèn: bật – tắt công tắc 5 lần để reset, đứng gần hơn, hoặc <b>Thêm bằng mã</b> in trên đèn.</li>
+            <li>Đèn đặt nhầm phòng: chạm đèn → chọn lại <b>Phòng</b>.</li></ol>
+          <button type="button" class="btn btn-primary small-btn edit-only" data-help-go="scan">Làm ngay — quét đèn</button>
+        </details>
+        <details class="help-topic">
+          <summary>🔍 Phòng bé quá / bản vẽ to</summary>
+          <p>Phóng to khung nhìn bằng nút <b>+ / − / ⤢</b> ở góc sơ đồ, <b>Ctrl + cuộn chuột</b>, hoặc <b>chụm 2 ngón</b> trên điện thoại. Di chuyển: cuộn chuột, giữ <b>Space</b> rồi kéo, hoặc kéo 2 ngón.</p>
+          <button type="button" class="btn small-btn" data-help-go="home">Mở sơ đồ</button>
+        </details>
+        <details class="help-topic">
+          <summary>🎚️ Bật / tắt, chỉnh độ sáng và màu</summary>
+          <p>Chạm đèn trên sơ đồ để bật / tắt, chạm tâm đèn để chỉnh chi tiết. Mỗi phòng có công tắc, thanh <b>Độ sáng</b>, <b>Màu ánh sáng</b> (vàng ấm → trắng) và kiểu sáng chọn nhanh. <b>Bật / Tắt toàn nhà</b> ở đầu trang.</p>
+          <button type="button" class="btn small-btn" data-help-go="home">Về Nhà của tôi</button>
+        </details>
+        <details class="help-topic">
+          <summary>✨ Cảnh</summary>
+          <p>Một chạm đổi cả nhà (Đọc sách, Xem phim, Đi ngủ…). <b>+ Tạo cảnh</b> để làm cảnh riêng, chọn phòng áp dụng; bấm ✏️ để sửa.</p>
+          <button type="button" class="btn small-btn" data-help-go="scenes">Mở Cảnh</button>
+        </details>
+        <details class="help-topic">
+          <summary>🏢 Nhà nhiều tầng</summary>
+          <p>Bấm <b>＋ Thêm tầng</b> phía trên sơ đồ, mỗi tầng một sơ đồ và ảnh bản vẽ riêng. Chạm <b>Tầng 1 / Tầng 2</b> để chuyển. Đổi tên / xoá tầng trong Sửa sơ đồ.</p>
+          <button type="button" class="btn small-btn" data-help-go="home">Mở sơ đồ</button>
+        </details>
+        <details class="help-topic">
+          <summary>⚠️ Đèn mất kết nối</summary>
+          <p>Trang Nhà báo đèn nào không phản hồi. Kiểm tra cầu dao rồi <b>Kiểm tra lại</b>; đèn bị reset → <b>Quét để thêm lại</b> (về đúng chỗ cũ); đèn hỏng → <b>Gỡ đèn</b> rồi thêm đèn mới.</p>
+          <button type="button" class="btn small-btn" data-help-go="devices">Xem thiết bị</button>
+        </details>
+        <details class="help-topic">
+          <summary>👨‍👩‍👧 Chia sẻ nhà cho người trong nhà</summary>
+          <p>Laptop chạy <span class="mono">npm run server</span>. Chủ nhà: <b>Cài đặt → Chia sẻ nhà → Chia sẻ nhà của tôi → Tạo mã mời</b>. Người trong nhà mở app, nhập địa chỉ server + mã 6 số. <b>Thành viên</b> chỉ điều khiển; <b>Quản lý</b> sửa được sơ đồ, đèn, cảnh.</p>
+          <button type="button" class="btn small-btn" data-help-go="share">Mở Chia sẻ nhà</button>
+        </details>
+      </div>
+      <button type="button" class="btn btn-ghost full" data-help-go="welcome">Xem lại giới thiệu HomeMesh</button>
+    </div>
+  </dialog>
+
   <!-- MODAL: KHÁCH MỚI — CHỌN CÁCH TẠO SƠ ĐỒ -->
   <dialog class="sheet" id="plan-dialog" aria-labelledby="plan-title">
     <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
@@ -665,19 +812,6 @@
         </button>
       </div>
       <input type="file" id="plan-file" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true" />
-    </div>
-  </dialog>
-
-  <!-- MODAL: THÊM ĐÈN CHO TỪNG PHÒNG -->
-  <dialog class="sheet" id="lights-dialog" aria-labelledby="lights-title">
-    <form method="dialog" class="sheet-close-form"><button class="icon-btn" aria-label="Đóng">✕</button></form>
-    <div class="sheet-body">
-      <p class="eyebrow" id="lights-step">Bước 2 / 2</p>
-      <h2 id="lights-title">Thêm đèn cho từng phòng</h2>
-      <p class="scan-status"><span class="scan-dot" aria-hidden="true"></span><span id="lights-scan">Đang quét quanh nhà…</span></p>
-      <ul class="setup-lights" id="setup-lights"></ul>
-      <p class="small muted">Mẹo: bấm <b>Nháy thử</b> — đèn ngoài đời nháy vài giây để bạn biết nó ở phòng nào.</p>
-      <button type="button" class="btn btn-primary full" id="lights-done">Xong</button>
     </div>
   </dialog>
 

@@ -1,4 +1,4 @@
-# Test cases — HomeMesh 2.1
+# Test cases — HomeMesh 2.3
 
 Ba lớp kiểm thử, tất cả chạy tự động trong GitHub Actions trước mỗi lần deploy:
 
@@ -7,11 +7,12 @@ Ba lớp kiểm thử, tất cả chạy tự động trong GitHub Actions trư�
 | Unit — lõi điều khiển | `node tests/model_test.mjs` | 30 | màu & PWM, gói tin BLE Mesh, độ trễ, API, cài đặt, sao lưu |
 | Unit — tài khoản | `node tests/auth_test.mjs` | 10 | đăng ký, đăng nhập, khoá 5 lần sai, quên / đổi mật khẩu |
 | Unit — thiết kế nhà | `node tests/layout_test.mjs` | 18 | mẫu nhà, chồng phòng, kéo / đổi cỡ, thêm / xoá, đèn đổi phòng, dữ liệu hỏng, hoàn tác |
-| Unit — cảnh, nhà riêng, ảnh bản vẽ | `node tests/home_test.mjs` | 15 | cảnh mặc định / tự tạo, nhà riêng từng tài khoản, ảnh nền, vùng vẽ theo ảnh, sao lưu cảnh |
-| E2E — kịch bản khách hàng | `npx playwright test` | 26 kịch bản × 2 thiết bị (máy tính, điện thoại Pixel 5) | xem bảng E01–E26 |
+| Unit — cảnh, nhà riêng, ảnh bản vẽ | `node tests/home_test.mjs` | 18 | cảnh mặc định / tự tạo, nhà riêng từng tài khoản, ảnh nền, vùng vẽ theo ảnh, nhân bản phòng, mất kết nối, nhiều tầng, sao lưu |
+| Unit — server chia sẻ nhà | `node tests/server_test.mjs` | 4 | mã mời, quyền, gỡ người, chống dò mã, server thật qua HTTP + sự kiện |
+| E2E — kịch bản khách hàng | `npx playwright test` | 37 kịch bản × 2 thiết bị (máy tính, điện thoại Pixel 5; E32–E33 chỉ máy tính vì cần 2 trình duyệt) | xem bảng E01–E37 |
 
 ```bash
-npm test               # 73 unit test
+npm test               # 80 unit test
 npx playwright test    # E2E
 ```
 
@@ -56,14 +57,26 @@ npx playwright test    # E2E
 | H13 | Sao lưu kèm cảnh; nhà chưa có đèn vẫn sao lưu / khôi phục được | Đạt |
 | H15 | Kéo cạnh / góc phòng: bắt lưới, cạnh đối diện đứng yên, tối thiểu 1,2 m, chặn chồng phòng / ra khung; kéo cạnh / góc ảnh giữ tỉ lệ | Đạt |
 | H16 | Vùng vẽ nới theo ảnh bản vẽ: ảnh phóng to ×2 → phòng rộng 110 đơn vị (quá khung 4–96) được, quá mép ảnh bị chặn; thu ảnh lại thì phòng đã thò ra vẫn sửa được (không thò thêm), tải lại không mất | Đạt |
+| H17 | Nhân bản phòng: cùng loại / cỡ / nội thất, group riêng, tên "Phòng ngủ 2" → "Phòng ngủ 3", đặt sát bên phải nếu còn chỗ, khung đầy thì sát bên ngoài | Đạt |
+| H18 | Đèn mất kết nối: kiểm tra định kỳ đánh dấu / giữ mốc / bỏ đánh dấu; đèn bị reset hiện đầu danh sách quét; "từ 10:32" / "từ 16/12 10:32" | Đạt |
+| H19 | Nhà nhiều tầng: thêm Tầng 2 từ mẫu → mã phòng `f2-…`, group không trùng; thêm phòng trên tầng 2 không lấy mã / group tầng 1; đổi sơ đồ tầng giữ mã không trùng; đổi tên (trống → từ chối), xoá (còn 1 tầng → từ chối); nhà bản cũ → Tầng 1; lưu / đọc lại nhớ tầng đang xem; sao lưu đủ tầng | Đạt |
 | H14 | Ảnh bản vẽ vừa khung theo tỉ lệ; dời, phóng to / thu nhỏ giữ tỉ lệ, ra ngoài khung được; Vừa khung; vị trí vô lý bị bỏ | Đạt |
 
-## E2E — kịch bản khách hàng (`tests/e2e/customer.spec.mjs`)
+## Unit — server chia sẻ nhà (`tests/server_test.mjs`)
+
+| ID | Nội dung | Kết quả |
+|---|---|---|
+| S01 | Chủ nhà bật chia sẻ, tạo mã mời; khách nhập mã thành thành viên; mã dùng 1 lần, hết hạn sau 15 phút; khách không tạo mã được; danh sách người không lộ token | Đạt |
+| S02 | Thành viên chỉ đổi on / độ sáng / màu (kẹp giới hạn, không đổi tên / phòng), không ghi cả nhà; quản lý ghi được; chủ đổi quyền, không hạ quyền chủ; gỡ người / tự rời → mất quyền; dừng chia sẻ | Đạt |
+| S03 | Phía app: `can()` theo vai trò, chuẩn hoá địa chỉ server (thêm http://, cổng 8080), chỉ gửi đèn vừa đổi | Đạt |
+| S04 | Server thật qua HTTP: ping, phục vụ web nhưng không lộ `server/data` / `package.json`; tạo nhà → mời → tham gia → khách bật đèn → chủ nhận sự kiện; thành viên ghi cả nhà → 403; gỡ → 401; dò mã quá 10 lần → 429 | Đạt |
+
+## E2E — kịch bản khách hàng (`tests/e2e/customer.spec.mjs`, `tests/e2e/share.spec.mjs`)
 
 | ID | Kịch bản | Kết quả mong đợi | Máy tính | Điện thoại |
 |---|---|---|---|---|
 | E01 | Mở `?view=devices` khi chưa đăng nhập | Sang trang đăng nhập; đăng nhập xong mở đúng Thiết bị | Đạt | Đạt |
-| E02 | Khách mới đăng ký → nhà trống → chọn mẫu Studio → Xong → thêm 2 đèn (1 vào Bếp) | Thẻ hướng dẫn, không có đèn lạ; 3 phòng đúng tên; 2 đèn đúng phòng; tải lại không quay về bước đầu | Đạt | Đạt |
+| E02 | Khách mới đăng ký → nhà trống → mẫu Studio → 📡 Quét & thêm đèn → Đặt lên sơ đồ → chạm trong Bếp; chạm Không gian chính → ＋ Thêm đèn vào chỗ này → Thêm vào đây → Xong → tải lại | Sơ đồ chỉ có khung phòng (0 đèn); đèn vào đúng phòng chạm; "Nhà bạn có 2 đèn"; Bếp 1 đèn; tải lại không quay về bước đầu | Đạt | Đạt |
 | E03 | Mẫu "Tự vẽ từ đầu" → thêm phòng ngủ → đổi tên → xoá → hoàn tác | Phòng xuất hiện, đổi tên, mất, rồi quay lại | Đạt | Đạt |
 | E04 | Kéo phòng ngủ đè lên phòng khách | Viền đỏ khi kéo, thả ra phòng không đổi | Đạt | — (kéo chuột) |
 | E05 | Kéo ô góc dưới phải phòng ngủ để thu nhỏ | Phòng còn 3,4 × 3,6 (đơn vị sơ đồ ×10); ô phòng chỉ hiện "2 đèn", không có m² | Đạt | — |
@@ -76,19 +89,30 @@ npx playwright test    # E2E
 | E12 | Quên mật khẩu → mã 6 số → mật khẩu mới | Vào được app | Đạt | Đạt |
 | E13 | Đăng xuất, mở lại app | Về đăng nhập, báo "Bạn đã đăng xuất.", app vẫn bị chặn | Đạt | Đạt |
 | E14 | Ghi dữ liệu nhà hỏng (JSON lỗi / sơ đồ lỗi / cảnh lỗi) vào localStorage, tải lại | App vẫn mở với căn hộ mẫu, đủ 6 cảnh | Đạt | Đạt |
-| E15 | Tải ảnh bản vẽ → độ đậm 80 % → Bỏ ảnh → Hoàn tác → chọn phòng | Ảnh hiện / mất / quay lại; ô phòng hiện "0 đèn"; ảnh được lưu | Đạt | Đạt |
+| E15 | Tải ảnh bản vẽ → độ đậm 80 % → Bỏ ảnh → Hoàn tác → chọn phòng → Xong → tải lại → Quét & đặt đèn | Ảnh hiện / mất / quay lại; ô phòng "0 đèn"; ảnh được lưu; bước 2 mở Sửa sơ đồ kèm khung quét | Đạt | Đạt |
 | E16 | Chọn file không phải ảnh | Báo "Không đọc được ảnh", nhà vẫn trống | Đạt | Đạt |
 | E17 | Tạo cảnh "Tiệc tối" cho Phòng khách + Bếp → gọi → tải lại → đổi tên → xoá | Chỉ 4 đèn đổi; cảnh còn sau khi tải lại; xoá xong còn 6 cảnh | Đạt | Đạt |
 | E18 | Sửa cảnh mặc định "Xem phim" (tên trống bị nhắc) → Khôi phục mặc định | Không có nút xoá; hiện "đã sửa"; khôi phục về 3000 K · 15 % | Đạt | Đạt |
 | E19 | Khách A tạo cảnh → đăng nhập demo | Demo vẫn 8 đèn, không thấy cảnh của A | Đạt | Đạt |
-| E20 | Bỏ qua bước thêm đèn, bấm Bật toàn nhà, gọi cảnh, mở mọi màn hình, 3D | Nhắc "Nhà chưa có đèn", không lỗi JavaScript | Đạt | Đạt |
+| E20 | Tự vẽ → Xong khi chưa có đèn (thẻ hướng dẫn nhắc bước 2) → Để sau, vào nhà → Bật toàn nhà, gọi cảnh, mở mọi màn hình, 3D | Nhắc "Nhà chưa có đèn", "thêm đèn trước"; mọi màn hình chạy | Đạt | Đạt |
 | E21 | Khách mới bấm "Xem thử nhà mẫu" | Có ngay 8 đèn, còn sau khi tải lại | Đạt | Đạt |
 | E22 | Giả lập app Android (Capacitor): bấm Back nhiều lần, đổi giao diện, chạm công tắc | Đóng hộp thoại → thoát sửa sơ đồ → về Nhà → nhắc → thoát; thanh trạng thái đổi màu; có rung | Đạt | Đạt |
 
 | E23 | Ảnh bản vẽ ngang 3:1 → Chỉnh ảnh → +, −, kéo dời (chuột / ngón tay), kéo góc, Vừa khung, hoàn tác | Ảnh giữ tỉ lệ, dời đúng 1 m, phòng đứng yên; hoàn tác được | Đạt | Đạt |
 | E24 | Kéo cạnh dưới phòng ngủ lên, cạnh trái phòng làm việc sang phải, rồi kéo lấn sang phòng khách; hoàn tác (chuột / ngón tay) | Cạnh đối diện đứng yên; dừng sát tường phòng khách; hoàn tác đúng | Đạt | Đạt |
-| E25 | Tài khoản demo (8 đèn) chọn mẫu Studio: huỷ, rồi chọn lại và xác nhận "Dùng mẫu, gỡ 8 đèn"; Xong → thêm 1 đèn vào Bếp; tải lại | Huỷ giữ nguyên 8 đèn; xác nhận: sơ đồ Studio không có đèn nào, mở bước thêm đèn; còn đúng 1 đèn sau khi tải lại | Đạt | Đạt |
-| E26 | Tải ảnh bản vẽ → Chỉnh ảnh → + 5 lần (ảnh tràn khung) → kéo cạnh phải phòng tới x = 110 (chuột / ngón tay) → Xong | Khung nhìn nới ra phủ ảnh; phòng rộng 20..110; xem sơ đồ vẫn đủ phòng | Đạt | Đạt |
+| E25 | Tài khoản demo (8 đèn) chọn mẫu Studio: huỷ, rồi chọn lại và xác nhận "Dùng mẫu, gỡ 8 đèn"; Xong → Quét & đặt đèn → đặt 1 đèn vào Bếp; tải lại | Huỷ giữ nguyên 8 đèn; xác nhận: sơ đồ Studio không có đèn nào, thẻ hướng dẫn mở bước quét đèn; còn đúng 1 đèn sau khi tải lại | Đạt | Đạt |
+| E26 | Tải ảnh bản vẽ → Chỉnh ảnh → + 5 lần (ảnh tràn khung) → Xong chỉnh ảnh → kéo cạnh phải phòng ra quá mép khung 96 (chuột / ngón tay) → Xong | Khung nhìn giữ nguyên (ảnh tràn, bị cắt lề → bản vẽ to lên); phòng kéo ra quá khung cũ được, khung nhìn nới theo phòng | Đạt | Đạt |
+| E27 | Demo → Sửa sơ đồ → chạm đèn L1 → đổi tên, Nháy thử, đổi phòng sang Phòng ngủ bằng ô chọn → 🗑 Gỡ đèn (huỷ, rồi gỡ thật); chọn L8 → phím Delete (máy tính) | Hiện ô đèn "L1", phòng Phòng khách, đèn được tô viền; đổi phòng: Phòng ngủ có 3 đèn; tên mới hiện ở danh sách; huỷ giữ 8 đèn, gỡ còn 7 (Delete còn 6); ô và nút 🗑 ẩn sau khi gỡ | Đạt | Đạt |
+| E28 | Demo → chọn Phòng ngủ → Bỏ nội thất → hoàn tác; Xoá phòng, giữ đèn → hoàn tác; Phòng làm việc → Xoá phòng và gỡ 2 đèn; tải lại | Nội thất mất rồi quay lại; giữ đèn: còn 8 đèn, phòng quay lại khi hoàn tác; gỡ cả đèn: còn 6 đèn, vẫn 6 sau khi tải lại | Đạt | Đạt |
+| E29 | Demo → chọn Phòng ngủ → ⧉ Nhân bản → hoàn tác | "Phòng ngủ 2" được chọn sẵn, "0 đèn", nội thất nhân theo, vẫn 8 đèn; hoàn tác thì mất | Đạt | Đạt |
+| E30 | Giả lập sự cố: L3 mất điện → Nhà: thanh cảnh báo, đèn tô đỏ, bấm đèn → "không phản hồi", Kiểm tra lại → vẫn mất; cấp điện lại → hết cảnh báo. L5 bị reset → Quét để thêm lại → "Thêm lại". L8 hỏng → Gỡ đèn | Cảnh báo đúng đèn / phòng, chip "1 đèn mất kết nối"; L5 về đúng chỗ cũ; còn 7 đèn | Đạt | Đạt |
+| E31 | Demo → ＋ Thêm tầng → Mẫu nhà Studio (không hỏi lại) → đổi tên "Tầng lửng" → quét & đặt 1 đèn vào Bếp → Xong → chuyển Tầng 1 → Tắt toàn nhà → tải lại → Xoá tầng | Thẻ tầng, tiêu đề tầng trong danh sách phòng; sơ đồ chỉ vẽ tầng đang xem (8 / 1 đèn); tắt cả 9 đèn (0/9); lưu đủ tầng; xoá tầng gỡ 1 đèn, còn 8 | Đạt | Đạt |
+| E34 | Đăng ký mới → tải ảnh bản vẽ → hướng dẫn: bước 1 ✓, Bỏ qua "Căn ảnh", "+ Thêm phòng" trong hướng dẫn, "📡 Quét" → đặt 1 đèn → "Xong"; Sửa sơ đồ lần sau → ❓ Hướng dẫn → Ẩn | Hướng dẫn tự hiện, bước 2/5…; mỗi nút làm ngay bấm đúng nút thanh công cụ; bước tự ✓; xong thì vào nhà 1 đèn; lần sau không tự hiện, ❓ mở được, Ẩn đóng | Đạt | Đạt |
+| E35 | Ảnh bản vẽ phóng to 12 lần (tràn khung, khung nhìn vẫn ≤ 100) → phóng to khung nhìn (máy tính: nút +; điện thoại: chụm 2 ngón thật ở vùng trống) → + Thêm phòng → ⤢ | Khung nhìn nhỏ lại ≥ 2 lần; phòng mới rộng ≥ 15 % khung, nằm trong vùng đang xem; ⤢ về toàn bộ, 1.0× | Đạt | Đạt |
+| E36 | Mẫu Studio → 📡 → "Không thấy đèn của bạn?" → mã sai 9999 → mã 11d0 (Enter) → chạm Bếp → 🔌 Cắm thêm 1 đèn mới → Đặt lên sơ đồ → chạm Phòng tắm → Xong | Có hướng dẫn reset 5 lần; mã sai báo lỗi; mã đúng → chờ chạm, đèn vào Bếp; đèn cắm thêm hiện ngay với mã, vào Phòng tắm; nhà 2 đèn | Đạt | Đạt |
+| E37 | Demo → nút ❓ ở Nhà / Cảnh / Thiết bị / Cài đặt → mở → "Làm ngay — hướng dẫn từng bước" → Xong → ❓ → Cảnh → Mở Cảnh; giả làm thành viên → ❓ | Nút luôn hiện; 8 chủ đề; làm ngay mở Sửa sơ đồ kèm hướng dẫn; mở đúng màn Cảnh; thành viên không thấy nút "quét đèn" | Đạt | Đạt |
+| E32 | Server thật; chủ nhà (trình duyệt 1) bật chia sẻ, tạo mã Thành viên; khách (trình duyệt 2) nhập địa chỉ + mã → khách bật phòng khách, chủ tắt cả nhà; chủ nâng quyền Quản lý; chủ gỡ khách | Khách thấy "Nhà của Anh Chủ · Thành viên", không có nút sửa; thay đổi hiện ngay 2 phía (SSE); nâng quyền → khách có ✏️ Sửa sơ đồ; bị gỡ → báo, về nhà riêng | Đạt | — |
+| E33 | Như E32 nhưng khách là app Android giả lập (Capacitor, không có EventSource), quyền Quản lý; chủ Tắt / Bật toàn nhà; khách Rời nhà | Khách nhận thay đổi qua hỏi server mỗi 2 giây (0/8 → 8/8); rời nhà → về "Chưa chia sẻ" | Đạt | — |
 
 Thử trên điện thoại thật: checklist A1–A10 trong [ANDROID.md](ANDROID.md).
 

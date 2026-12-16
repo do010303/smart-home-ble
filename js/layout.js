@@ -261,8 +261,9 @@ export function validateLayout(layout) {
   return errors;
 }
 
-function assignGroups(rooms) {  // Mỗi phòng một group address riêng, giữ group cũ nếu có
-  const used = new Set(rooms.map((r) => r.group).filter(Number.isInteger));
+// Mỗi phòng một group address riêng, giữ group cũ nếu có. reserved: group đã dùng ở tầng khác (nhà nhiều tầng).
+function assignGroups(rooms, reserved = []) {
+  const used = new Set([...reserved, ...rooms.map((r) => r.group).filter(Number.isInteger)]);
   let i = 0;
   return rooms.map((r) => {
     if (Number.isInteger(r.group)) return r;
@@ -270,6 +271,33 @@ function assignGroups(rooms) {  // Mỗi phòng một group address riêng, gi�
     used.add(roomGroupAddress(i));
     return { ...r, group: roomGroupAddress(i) };
   });
+}
+
+// Nhà nhiều tầng: mỗi tầng một sơ đồ, nhưng mã phòng và group address phải khác nhau trên cả nhà
+// (đèn, cảnh trỏ tới phòng bằng mã). layout.reserved = { ids, groups } của các tầng khác — app gắn vào sơ đồ
+// tầng đang xem để addRoom / duplicateRoom không cấp trùng; không lưu xuống bộ nhớ.
+const idTaken = (layout, id) => layout.rooms.some((r) => r.id === id) || (layout.reserved?.ids ?? []).includes(id);
+
+// Đổi mã phòng / group trùng với tầng khác (khi tạo tầng mới từ mẫu, tải nhà cũ). prefix: thêm trước mã trùng.
+export function fitIds(layout, reserved = { ids: [], groups: [] }, prefix = 'f') {
+  const ids = new Set(reserved.ids);
+  const map = {};
+  const rooms = layout.rooms.map((r) => {
+    let id = r.id;
+    if (ids.has(id)) {
+      let k = 2;
+      id = `${prefix}-${r.id}`;
+      while (ids.has(id) || layout.rooms.some((x) => x.id === id && x !== r)) id = `${prefix}${k++}-${r.id}`;
+      map[r.id] = id;
+    }
+    ids.add(id);
+    return { ...r, id, group: (reserved.groups ?? []).includes(r.group) ? undefined : r.group };
+  });
+  return {
+    ...layout,
+    rooms: assignGroups(rooms, reserved.groups ?? []),
+    furniture: layout.furniture.map((f) => (map[f.room] ? { ...f, room: map[f.room] } : f))
+  };
 }
 
 export function fromTemplate(id) {  // Sơ đồ mới từ mẫu
@@ -380,25 +408,75 @@ export function updateRoom(layout, id, { name, type }) {  // Đổi tên / loạ
 }
 
 // Thêm phòng: tìm chỗ trống đầu tiên (thử cỡ lớn trước). Hết chỗ → null.
-export function addRoom(layout, type = 'living') {
+// scale: phóng cỡ phòng mới theo khung đang xem (ảnh bản vẽ to → phòng mới to theo); within: vùng đang xem —
+// tìm chỗ trống trong đó trước để phòng mới hiện ngay trước mắt.
+export function addRoom(layout, type = 'living', { scale = 1, within = null } = {}) {
   if (!ROOM_TYPES[type] || layout.rooms.length >= MAX_ROOMS) return null;
   let n = 1;
-  while (layout.rooms.some((r) => r.id === `${type}-${n}`)) n += 1;
+  while (idTaken(layout, `${type}-${n}`)) n += 1;
   const id = `${type}-${n}`;
   const sameType = layout.rooms.filter((r) => r.type === type).length;
   const name = sameType ? `${ROOM_TYPES[type].label} ${sameType + 1}` : ROOM_TYPES[type].label;
   const area = drawArea(layout);
-  for (const size of [30, 24, 20, 16, MIN_SIZE]) {
-    for (let y = area.y; y + size <= area.y + area.h; y += GRID) {
-      for (let x = area.x; x + size <= area.x + area.w; x += GRID) {
-        const bounds = { x, y, w: size, h: size };
-        if (!layout.rooms.some((r) => overlaps(r.bounds, bounds))) {
-          const [room] = assignGroups([...layout.rooms, { id, type, name, bounds }]).slice(-1);
-          const next = commit(layout, [...layout.rooms, room], layout.furniture, id);
-          if (next) return { layout: next, room };
-        }
+  const sizes = [...new Set([30, 24, 20, 16, MIN_SIZE].map((v) => Math.max(MIN_SIZE, snap(v * scale))))].sort((a, b) => b - a);
+  const zones = [area];
+  if (within) {  // vùng đang xem ∩ vùng vẽ, bắt lưới
+    const x0 = snap(Math.max(area.x, within.x) + GRID / 2);
+    const y0 = snap(Math.max(area.y, within.y) + GRID / 2);
+    const x1 = Math.min(area.x + area.w, within.x + within.w);
+    const y1 = Math.min(area.y + area.h, within.y + within.h);
+    if (x1 > x0 && y1 > y0) zones.unshift({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+  }
+  // Vùng đang xem hết chỗ → chỗ trống gần giữa vùng đang xem nhất (không nhảy ra góc xa của ảnh)
+  const cx = within ? within.x + within.w / 2 : area.x;
+  const cy = within ? within.y + within.h / 2 : area.y;
+  for (const [i, zone] of zones.entries()) {
+    const step = Math.max(GRID, snap(Math.max(zone.w, zone.h) / 60));  // vùng rất rộng: bước thưa hơn cho nhanh
+    for (const size of sizes) {
+      const spots = [];
+      for (let y = zone.y; y + size <= zone.y + zone.h; y += step) {
+        for (let x = zone.x; x + size <= zone.x + zone.w; x += step) spots.push({ x, y, w: size, h: size });
+      }
+      if (within && i === zones.length - 1) spots.sort((a, b) => Math.hypot(a.x + size / 2 - cx, a.y + size / 2 - cy) - Math.hypot(b.x + size / 2 - cx, b.y + size / 2 - cy));
+      for (const bounds of spots) {
+        if (layout.rooms.some((r) => overlaps(r.bounds, bounds))) continue;
+        const [room] = assignGroups([...layout.rooms, { id, type, name, bounds }], layout.reserved?.groups).slice(-1);
+        const next = commit(layout, [...layout.rooms, room], layout.furniture, id);
+        if (next) return { layout: next, room };
       }
     }
+  }
+  return null;
+}
+
+// Nhân bản phòng (nút ⧉): cùng loại, cùng cỡ, cùng nội thất, chưa có đèn. Đặt sát bên phải / dưới / trái / trên
+// phòng gốc, hết chỗ thì tìm chỗ trống trong vùng vẽ. Tên: "Phòng ngủ" → "Phòng ngủ 2" (bỏ số cũ ở cuối rồi đánh số tiếp).
+export function duplicateRoom(layout, id) {
+  const src = layout.rooms.find((r) => r.id === id);
+  if (!src || layout.rooms.length >= MAX_ROOMS) return null;
+  let n = 1;
+  while (idTaken(layout, `${src.type}-${n}`)) n += 1;
+  const newId = `${src.type}-${n}`;
+  const base = src.name.replace(/\s+\d+$/, '');
+  let k = 2;
+  while (layout.rooms.some((r) => r.name === `${base} ${k}`)) k += 1;
+  const name = cleanName(`${base} ${k}`);
+  const b = src.bounds;
+  const area = drawArea(layout);
+  const beside = [[b.x + b.w, b.y], [b.x, b.y + b.h], [b.x - b.w, b.y], [b.x, b.y - b.h]];
+  const grid = [];
+  for (let y = area.y; y + b.h <= area.y + area.h; y += GRID) {
+    for (let x = area.x; x + b.w <= area.x + area.w; x += GRID) grid.push([x, y]);
+  }
+  // 1) sát phòng gốc, trong vùng vẽ  2) chỗ trống bất kỳ trong vùng vẽ  3) sát phòng gốc, ra ngoài khung (sơ đồ nới theo)
+  const tries = [...beside.map((s) => [s, true]), ...grid.map((s) => [s, true]), ...beside.map((s) => [s, false])];
+  for (const [[x, y], inside] of tries) {
+    const bounds = { x, y, w: b.w, h: b.h };
+    if (layout.rooms.some((r) => overlaps(r.bounds, bounds))) continue;
+    const [room] = assignGroups([...layout.rooms, { id: newId, type: src.type, name, bounds }], layout.reserved?.groups).slice(-1);
+    const copies = layout.furniture.filter((f) => f.room === id).map((f) => ({ ...f, room: newId, x: f.x + x - b.x, y: f.y + y - b.y }));
+    const next = commit(layout, [...layout.rooms, room], [...layout.furniture, ...copies], inside ? newId : null);
+    if (next) return { layout: next, room };
   }
   return null;
 }

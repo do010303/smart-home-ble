@@ -10,19 +10,24 @@ const TYPES = {
   '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json'
 };
 
+// Phục vụ file dự án cho một trang (dùng cả cho trang thứ hai trong test chia sẻ nhà)
+export async function servePage(page) {
+  await page.route('http://localhost:4173/**', async (route) => {
+    const url = new URL(route.request().url());
+    const rel = normalize(decodeURIComponent(url.pathname)).replace(/^[/\\]+/, '') || 'index.html';
+    try {
+      const body = await readFile(join(ROOT, rel));
+      await route.fulfill({ status: 200, contentType: TYPES[extname(rel)] ?? 'application/octet-stream', body });
+    } catch {
+      await route.fulfill({ status: 404, body: 'not found' });
+    }
+  });
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());  // không phụ thuộc mạng ngoài
+}
+
 export const test = base.extend({
   page: async ({ page }, use) => {
-    await page.route('http://localhost:4173/**', async (route) => {
-      const url = new URL(route.request().url());
-      const rel = normalize(decodeURIComponent(url.pathname)).replace(/^[/\\]+/, '') || 'index.html';
-      try {
-        const body = await readFile(join(ROOT, rel));
-        await route.fulfill({ status: 200, contentType: TYPES[extname(rel)] ?? 'application/octet-stream', body });
-      } catch {
-        await route.fulfill({ status: 404, body: 'not found' });
-      }
-    });
-    await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());  // không phụ thuộc mạng ngoài
+    await servePage(page);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await use(page);
@@ -52,6 +57,7 @@ export async function mapPoint(page, x, y) {
 }
 
 export async function dragOnMap(page, from, to) {  // Kéo chuột từ điểm sơ đồ này sang điểm khác
+  await showPoints(page, [from, to]);
   const a = await mapPoint(page, from.x, from.y);
   const b = await mapPoint(page, to.x, to.y);
   await page.mouse.move(a.x, a.y);
@@ -84,6 +90,7 @@ export const roomNames = (page) => page.locator('#rooms .room-card h3').allTextC
 // Kéo trên sơ đồ: máy tính dùng chuột, điện thoại dùng sự kiện chạm thật (CDP).
 export async function dragAny(page, isMobile, from, to) {
   if (!isMobile) return dragOnMap(page, from, to);
+  await showPoints(page, [from, to]);
   const cdp = await page.context().newCDPSession(page);
   const a = await mapPoint(page, from.x, from.y);
   const z = await mapPoint(page, to.x, to.y);
@@ -97,6 +104,27 @@ export async function dragAny(page, isMobile, from, to) {
 export function roomBounds(page, id) {
   return page.evaluate((rid) => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('homemesh-home-v2:'));
-    return JSON.parse(localStorage.getItem(k)).layout.rooms.find((r) => r.id === rid).bounds;
+    return JSON.parse(localStorage.getItem(k)).levels.flatMap((lv) => lv.layout.rooms).find((r) => r.id === rid).bounds;
   }, id);
+}
+
+// Bấm (máy tính) / chạm (điện thoại) vào một điểm trên sơ đồ.
+export async function tapMap(page, isMobile, x, y) {
+  await showPoints(page, [{ x, y }]);
+  const p = await mapPoint(page, x, y);
+  if (isMobile) await page.touchscreen.tap(p.x, p.y);
+  else await page.mouse.click(p.x, p.y);
+}
+
+// Cuộn để mọi điểm sơ đồ cần chạm / kéo nằm trong màn hình (chỉ cuộn khi cần).
+async function showPoints(page, pts) {
+  await page.locator('#floorplan-svg').scrollIntoViewIfNeeded();
+  const vh = page.viewportSize().height;
+  for (const pt of pts) {
+    const p = await mapPoint(page, pt.x, pt.y);
+    if (p.y < 70 || p.y > vh - 90) {
+      await page.evaluate((dy) => window.scrollBy(0, dy), p.y - vh / 2);
+      return;
+    }
+  }
 }

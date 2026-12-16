@@ -2,6 +2,7 @@
 
 import { DEFAULT_LIGHTS, DEFAULT_LIGHT_STATE } from './data.js';
 import { fromTemplate, normalizeLayout } from './layout.js';
+import { DEFAULT_LEVEL, allRoomIds, normalizeLevels, serializeLevels } from './levels.js';
 import { normalizeScenes } from './scenes.js';
 
 // Dữ liệu "ngôi nhà" của từng tài khoản: sơ đồ, đèn, cảnh, tiến độ cài đặt lần đầu.
@@ -20,12 +21,15 @@ export function demoLights() {  // 8 đèn của nhà mẫu
   return DEFAULT_LIGHTS.map((l) => ({ ...l, ...DEFAULT_LIGHT_STATE }));
 }
 
+// Nhà = { setup, levels: [{ id, name, layout }], level (tầng đang xem), layout (sơ đồ tầng đang xem), lights, scenes, … }
+const oneLevel = (layout) => ({ levels: [{ id: DEFAULT_LEVEL, name: 'Tầng 1', layout }], level: DEFAULT_LEVEL, layout });
+
 export function emptyHome() {  // Nhà trống cho khách mới
-  return { setup: 'plan', layout: fromTemplate('blank'), lights: [], scenes: normalizeScenes(null), path: null, gatewayOnline: true };
+  return { setup: 'plan', ...oneLevel(fromTemplate('blank')), lights: [], scenes: normalizeScenes(null), path: null, gatewayOnline: true };
 }
 
 export function demoHome() {  // Nhà mẫu (tài khoản demo / nút "Dùng nhà mẫu")
-  return { setup: 'done', layout: fromTemplate('demo'), lights: demoLights(), scenes: normalizeScenes(null), path: null, gatewayOnline: true };
+  return { setup: 'done', ...oneLevel(fromTemplate('demo')), lights: demoLights(), scenes: normalizeScenes(null), path: null, gatewayOnline: true };
 }
 
 // Đọc nhà của một tài khoản.
@@ -33,11 +37,14 @@ export function demoHome() {  // Nhà mẫu (tài khoản demo / nút "Dùng nh�
 // Bản cũ chỉ chuyển sang cho tài khoản demo — tài khoản khác bắt đầu nhà trống.
 export function restoreHome(saved, { userId, legacy = null } = {}) {
   if (saved && saved.format === HOME_FORMAT) {
-    const layout = normalizeLayout(saved.layout);
-    const ids = layout.rooms.map((r) => r.id);
+    const levels = normalizeLevels(saved.levels, saved.layout);  // bản ≤ 2.2 chỉ có 1 sơ đồ → "Tầng 1"
+    const active = levels.find((lv) => lv.id === saved.level) ?? levels[0];
+    const ids = allRoomIds(levels);
     return {
       setup: SETUP_STEPS.includes(saved.setup) ? saved.setup : 'done',
-      layout,
+      levels,
+      level: active.id,
+      layout: active.layout,
       lights: Array.isArray(saved.lights) ? saved.lights.filter((l) => l && typeof l === 'object' && l.id) : [],
       scenes: normalizeScenes(saved.scenes, ids),
       path: saved.path ?? null,
@@ -48,7 +55,7 @@ export function restoreHome(saved, { userId, legacy = null } = {}) {
   if (legacy?.main?.lights?.length || legacy?.layout) {
     return {
       ...demoHome(),
-      layout: normalizeLayout(legacy.layout),
+      ...oneLevel(normalizeLayout(legacy.layout)),
       lights: legacy.main?.lights?.length ? legacy.main.lights : demoLights(),
       path: legacy.main?.path ?? null,
       gatewayOnline: legacy.main?.gatewayOnline ?? true
@@ -58,12 +65,13 @@ export function restoreHome(saved, { userId, legacy = null } = {}) {
 }
 
 // Gói dữ liệu để lưu (bỏ các trường tính lại được của đèn).
-export function serializeHome({ setup, layout, lights, scenes, path, gatewayOnline }) {
+export function serializeHome({ setup, levels, level, layout, lights, scenes, path, gatewayOnline }) {
   return {
     format: HOME_FORMAT,
-    version: 2,
+    version: 3,
     setup,
-    layout,
+    levels: serializeLevels(levels ?? oneLevel(layout).levels),
+    level: level ?? DEFAULT_LEVEL,
     lights: lights.map(({ hops, rssi, ping, lastPacket, identifyUntil, ...rest }) => rest),
     scenes,
     path,
