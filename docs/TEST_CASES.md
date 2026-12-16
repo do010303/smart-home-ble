@@ -7,8 +7,8 @@ Ba lớp kiểm thử, tất cả chạy tự động trong GitHub Actions trư�
 | Unit — lõi điều khiển | `node tests/model_test.mjs` | 30 | màu & PWM, gói tin BLE Mesh, độ trễ, API, cài đặt, sao lưu |
 | Unit — tài khoản | `node tests/auth_test.mjs` | 10 | đăng ký, đăng nhập, khoá 5 lần sai, quên / đổi mật khẩu |
 | Unit — thiết kế nhà | `node tests/layout_test.mjs` | 18 | mẫu nhà, chồng phòng, kéo / đổi cỡ, thêm / xoá, đèn đổi phòng, dữ liệu hỏng, hoàn tác |
-| Unit — cảnh, nhà riêng, ảnh bản vẽ | `node tests/home_test.mjs` | 15 | cảnh mặc định / tự tạo, nhà riêng từng tài khoản, ảnh nền, tỉ lệ, sao lưu cảnh |
-| E2E — kịch bản khách hàng | `npx playwright test` | 24 kịch bản × 2 thiết bị (máy tính, điện thoại Pixel 5) | xem bảng E01–E24 |
+| Unit — cảnh, nhà riêng, ảnh bản vẽ | `node tests/home_test.mjs` | 15 | cảnh mặc định / tự tạo, nhà riêng từng tài khoản, ảnh nền, vùng vẽ theo ảnh, sao lưu cảnh |
+| E2E — kịch bản khách hàng | `npx playwright test` | 26 kịch bản × 2 thiết bị (máy tính, điện thoại Pixel 5) | xem bảng E01–E26 |
 
 ```bash
 npm test               # 73 unit test
@@ -23,7 +23,7 @@ npx playwright test    # E2E
 | L02 | Mẫu 4 phòng giữ mã phòng & group của bản 1.x → đèn cũ không lạc phòng | Đạt |
 | L03 | Phát hiện 2 phòng chồng nhau; chạm cạnh không tính | Đạt |
 | L04 | Báo lỗi: 0 phòng, tên trống, < 1,2 m, ngoài khung, loại sai, trùng mã, thiếu kích thước | Đạt |
-| L05 | Bắt lưới 0,2 m; diện tích, kích thước theo mét | Đạt |
+| L05 | Bắt lưới 0,2 m | Đạt |
 | L06 | Dời phòng: nội thất đi theo; đè phòng khác / ra khung → từ chối; bản gốc không đổi | Đạt |
 | L07 | Đổi cỡ: tối thiểu 1,2 m, không lấn phòng bên, nội thất không vừa bị bỏ | Đạt |
 | L08 | Thêm phòng: tìm chỗ trống, tên tự đánh số, group mới; hết chỗ → báo | Đạt |
@@ -53,9 +53,9 @@ npx playwright test    # E2E
 | H09 | Lưu / đọc lại nhà giữ tiến độ, cảnh, sơ đồ; tiến độ lạ → coi như xong | Đạt |
 | H10 | Ảnh nền chỉ nhận data URL png / jpeg / webp ≤ 2,5 MB; chặn link ngoài, SVG, HTML | Đạt |
 | H11 | Đặt / đổi độ đậm / bỏ ảnh; ảnh giữ khi kéo phòng và khi lưu | Đạt |
-| H12 | Đặt tỉ lệ theo chiều rộng thật: mét, m² đổi theo; giá trị vô lý bị từ chối | Đạt |
 | H13 | Sao lưu kèm cảnh; nhà chưa có đèn vẫn sao lưu / khôi phục được | Đạt |
 | H15 | Kéo cạnh / góc phòng: bắt lưới, cạnh đối diện đứng yên, tối thiểu 1,2 m, chặn chồng phòng / ra khung; kéo cạnh / góc ảnh giữ tỉ lệ | Đạt |
+| H16 | Vùng vẽ nới theo ảnh bản vẽ: ảnh phóng to ×2 → phòng rộng 110 đơn vị (quá khung 4–96) được, quá mép ảnh bị chặn; thu ảnh lại thì phòng đã thò ra vẫn sửa được (không thò thêm), tải lại không mất | Đạt |
 | H14 | Ảnh bản vẽ vừa khung theo tỉ lệ; dời, phóng to / thu nhỏ giữ tỉ lệ, ra ngoài khung được; Vừa khung; vị trí vô lý bị bỏ | Đạt |
 
 ## E2E — kịch bản khách hàng (`tests/e2e/customer.spec.mjs`)
@@ -66,7 +66,7 @@ npx playwright test    # E2E
 | E02 | Khách mới đăng ký → nhà trống → chọn mẫu Studio → Xong → thêm 2 đèn (1 vào Bếp) | Thẻ hướng dẫn, không có đèn lạ; 3 phòng đúng tên; 2 đèn đúng phòng; tải lại không quay về bước đầu | Đạt | Đạt |
 | E03 | Mẫu "Tự vẽ từ đầu" → thêm phòng ngủ → đổi tên → xoá → hoàn tác | Phòng xuất hiện, đổi tên, mất, rồi quay lại | Đạt | Đạt |
 | E04 | Kéo phòng ngủ đè lên phòng khách | Viền đỏ khi kéo, thả ra phòng không đổi | Đạt | — (kéo chuột) |
-| E05 | Kéo ô góc dưới phải phòng ngủ để thu nhỏ | Hiện "3,4 × 3,6 m" | Đạt | — |
+| E05 | Kéo ô góc dưới phải phòng ngủ để thu nhỏ | Phòng còn 3,4 × 3,6 (đơn vị sơ đồ ×10); ô phòng chỉ hiện "2 đèn", không có m² | Đạt | — |
 | E06 | Kéo đèn L1 từ phòng khách sang phòng ngủ | Thông báo "sang Phòng ngủ", phòng ngủ có 3 đèn | Đạt | — |
 | E07 | Chọn "Xem TV", tắt toàn nhà, tải lại trang | Vẫn 0/8 đèn bật, sơ đồ giữ nguyên | Đạt | Đạt |
 | E08 | Bấm 3D | Có mô hình 3D, hoặc tự về 2D nếu máy không có WebGL | Đạt | Đạt |
@@ -76,7 +76,7 @@ npx playwright test    # E2E
 | E12 | Quên mật khẩu → mã 6 số → mật khẩu mới | Vào được app | Đạt | Đạt |
 | E13 | Đăng xuất, mở lại app | Về đăng nhập, báo "Bạn đã đăng xuất.", app vẫn bị chặn | Đạt | Đạt |
 | E14 | Ghi dữ liệu nhà hỏng (JSON lỗi / sơ đồ lỗi / cảnh lỗi) vào localStorage, tải lại | App vẫn mở với căn hộ mẫu, đủ 6 cảnh | Đạt | Đạt |
-| E15 | Tải ảnh bản vẽ → độ đậm 80 % → Bỏ ảnh → Hoàn tác → đặt tỉ lệ 4,5 m | Ảnh hiện / mất / quay lại; "4,5 × 3,6 m"; ảnh và tỉ lệ được lưu | Đạt | Đạt |
+| E15 | Tải ảnh bản vẽ → độ đậm 80 % → Bỏ ảnh → Hoàn tác → chọn phòng | Ảnh hiện / mất / quay lại; ô phòng hiện "0 đèn"; ảnh được lưu | Đạt | Đạt |
 | E16 | Chọn file không phải ảnh | Báo "Không đọc được ảnh", nhà vẫn trống | Đạt | Đạt |
 | E17 | Tạo cảnh "Tiệc tối" cho Phòng khách + Bếp → gọi → tải lại → đổi tên → xoá | Chỉ 4 đèn đổi; cảnh còn sau khi tải lại; xoá xong còn 6 cảnh | Đạt | Đạt |
 | E18 | Sửa cảnh mặc định "Xem phim" (tên trống bị nhắc) → Khôi phục mặc định | Không có nút xoá; hiện "đã sửa"; khôi phục về 3000 K · 15 % | Đạt | Đạt |
@@ -86,7 +86,9 @@ npx playwright test    # E2E
 | E22 | Giả lập app Android (Capacitor): bấm Back nhiều lần, đổi giao diện, chạm công tắc | Đóng hộp thoại → thoát sửa sơ đồ → về Nhà → nhắc → thoát; thanh trạng thái đổi màu; có rung | Đạt | Đạt |
 
 | E23 | Ảnh bản vẽ ngang 3:1 → Chỉnh ảnh → +, −, kéo dời (chuột / ngón tay), kéo góc, Vừa khung, hoàn tác | Ảnh giữ tỉ lệ, dời đúng 1 m, phòng đứng yên; hoàn tác được | Đạt | Đạt |
-| E24 | Kéo cạnh dưới phòng ngủ lên, cạnh trái phòng làm việc sang phải, rồi kéo lấn sang phòng khách; hoàn tác (chuột / ngón tay) | Cạnh đối diện đứng yên; "4,4 × 3,8 m"; dừng sát tường phòng khách; hoàn tác đúng | Đạt | Đạt |
+| E24 | Kéo cạnh dưới phòng ngủ lên, cạnh trái phòng làm việc sang phải, rồi kéo lấn sang phòng khách; hoàn tác (chuột / ngón tay) | Cạnh đối diện đứng yên; dừng sát tường phòng khách; hoàn tác đúng | Đạt | Đạt |
+| E25 | Tài khoản demo (8 đèn) chọn mẫu Studio: huỷ, rồi chọn lại và xác nhận "Dùng mẫu, gỡ 8 đèn"; Xong → thêm 1 đèn vào Bếp; tải lại | Huỷ giữ nguyên 8 đèn; xác nhận: sơ đồ Studio không có đèn nào, mở bước thêm đèn; còn đúng 1 đèn sau khi tải lại | Đạt | Đạt |
+| E26 | Tải ảnh bản vẽ → Chỉnh ảnh → + 5 lần (ảnh tràn khung) → kéo cạnh phải phòng tới x = 110 (chuột / ngón tay) → Xong | Khung nhìn nới ra phủ ảnh; phòng rộng 20..110; xem sơ đồ vẫn đủ phòng | Đạt | Đạt |
 
 Thử trên điện thoại thật: checklist A1–A10 trong [ANDROID.md](ANDROID.md).
 

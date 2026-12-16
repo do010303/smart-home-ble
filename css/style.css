@@ -1002,7 +1002,6 @@ select {
 .h-w, .h-e { cursor: ew-resize; }
 .h-nw, .h-se { cursor: nwse-resize; }
 .h-ne, .h-sw { cursor: nesw-resize; }
-.ed-size { font-size: 2.4px; font-weight: 600; text-anchor: middle; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 0.6px; pointer-events: none; }
 #floorplan-svg.is-editing .room-zone, #floorplan-svg.is-editing .fp-glow, #floorplan-svg.is-editing .fp-mesh-link { pointer-events: none; }
 #floorplan-svg.is-editing .fp-fixture { cursor: grab; }
 .wide-sheet { width: min(720px, 100vw); }
@@ -1090,8 +1089,6 @@ label#fp-bg-pick, label.plan-option { cursor: pointer; -webkit-tap-highlight-col
 .bg-frame { fill: transparent; stroke: var(--link); stroke-width: 0.5; stroke-dasharray: 1.6 1; cursor: move; }
 #floorplan-svg.is-bg-adjust .ed-room, #floorplan-svg.is-bg-adjust .fp-fixture { pointer-events: none; opacity: 0.55; }
 #fp-bg-adjust[aria-pressed="true"] { border-color: var(--link); color: var(--link); }
-.fp-scale { display: flex; gap: 8px; align-items: flex-end; flex: 1 1 220px; }
-.fp-scale .field { flex: 1 1 120px; }
 
 /* ---------- Cảnh tự tạo ---------- */
 .scene-head-actions { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }

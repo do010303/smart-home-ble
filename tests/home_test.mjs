@@ -5,10 +5,9 @@ import {
 } from '../js/scenes.js';
 import { DEMO_USER_ID, HOME_FORMAT, demoHome, emptyHome, homeKey, restoreHome, serializeHome } from '../js/home.js';
 import {
-  MAX_BACKGROUND_CHARS, UNIT_M, areaText, bgBox, cleanBackground, fitBackground, fromTemplate, moveBackground, moveRoom,
-  normalizeLayout, resizeBackgroundEdges, resizeRoomEdges, scaleBackground, setBackground, setScale, sizeText, unitOf
+  MAX_BACKGROUND_CHARS, addRoom, bgBox, drawArea, cleanBackground, fitBackground, fromTemplate, moveBackground, moveRoom,
+  normalizeLayout, resizeBackgroundEdges, resizeRoomEdges, scaleBackground, setBackground
 } from '../js/layout.js';
-import { ROOMS, applyLayout } from '../js/data.js';
 import { buildBackup, parseBackup, sanitizeSettings } from '../js/settings.js';
 
 // Test cảnh tự tạo, nhà riêng của từng tài khoản, ảnh bản vẽ + tỉ lệ: `node tests/home_test.mjs`.
@@ -139,24 +138,6 @@ test('H11 Đặt / đổi độ đậm / bỏ ảnh nền; ảnh giữ nguyên k
   assert.equal(normalizeLayout({ ...base, background: { src: 'x' } }).background, undefined);
 });
 
-test('H12 Đặt tỉ lệ theo chiều rộng thật: số mét và m² đổi theo, ngoài khoảng thì từ chối', () => {
-  const base = fromTemplate('apt1');  // living rộng 60 đơn vị = 6,0 m theo tỉ lệ mặc định
-  const living = base.rooms.find((r) => r.id === 'living');
-  assert.equal(sizeText(living.bounds), '6,0 × 5,0 m');
-  const scaled = setScale(base, 'living', '4,8');
-  assert.equal(unitOf(scaled), 0.08);
-  assert.equal(sizeText(living.bounds, unitOf(scaled)), '4,8 × 4,0 m');
-  assert.equal(areaText(living.bounds, unitOf(scaled)), '19,2 m²');
-  assert.equal(setScale(base, 'living', 500), null);
-  assert.equal(setScale(base, 'living', 'abc'), null);
-  assert.equal(setScale(base, 'khong-co', 4), null);
-  assert.equal(unitOf(normalizeLayout(JSON.parse(JSON.stringify(scaled)))), 0.08);
-  assert.equal(unitOf(base), UNIT_M);
-  applyLayout(scaled);
-  assert.equal(ROOMS.find((r) => r.id === 'living').area, 19.2);
-  applyLayout(fromTemplate('demo'));
-});
-
 test('H13 Sao lưu kèm cảnh tự tạo; nhà chưa có đèn vẫn sao lưu / khôi phục được', () => {
   const layout = fromTemplate('apt2');
   const { list } = saveScene(normalizeScenes(null), { name: 'Tiệc', kelvin: 3500, lightness: 80, rooms: ['living', 'xoa-roi'] });
@@ -201,6 +182,22 @@ test('H15 Kéo 4 cạnh / 4 góc: phòng bắt lưới, cạnh đối diện đ�
   assert.deepEqual(resizeBackgroundEdges(wide, 'w', -8, 0).background.box, { x: -4, y: 25, w: 100, h: 50 });  // cạnh phải đứng yên
   assert.deepEqual(resizeBackgroundEdges(wide, 'n', 0, -4).background.box, { x: 0, y: 23, w: 100, h: 50 });   // cạnh dưới đứng yên
   assert.deepEqual(resizeBackgroundEdges(wide, 'se', 8, 1).background.box, { x: 4, y: 27, w: 100, h: 50 });   // góc trên trái đứng yên
+});
+
+test('H16 Vùng vẽ nới theo ảnh bản vẽ: phòng kéo ra theo ảnh được, không theo ảnh thì vẫn chặn', () => {
+  const l = fromTemplate('blank');  // 1 phòng x20 y20 w50 h40
+  assert.deepEqual(drawArea(l), { x: 4, y: 4, w: 92, h: 92 });   // chưa có ảnh: khung chuẩn
+  const big = scaleBackground(setBackground(l, { src: PNG, ratio: 1 }), 2);  // ảnh 184 đơn vị, tâm giữa khung
+  assert.deepEqual(drawArea(big), { x: -42, y: -42, w: 184, h: 184 });
+  const wide = resizeRoomEdges(big, 'living', 'e', 60, 0);
+  assert.deepEqual(wide.rooms[0].bounds, { x: 20, y: 20, w: 110, h: 40 });   // rộng 11 m, quá khung cũ
+  assert.equal(resizeRoomEdges(big, 'living', 'e', 130, 0), null);            // quá mép ảnh → chặn
+  assert.ok(moveRoom(big, 'living', -50, 0));                                  // dời ra ngoài khung cũ, vẫn trên ảnh
+  const shrunk = fitBackground(wide);                                          // thu ảnh về vừa khung: phòng đã thò ra
+  assert.ok(normalizeLayout(JSON.parse(JSON.stringify(shrunk))).rooms[0].bounds.w === 110, 'không mất sơ đồ khi tải lại');
+  assert.ok(resizeRoomEdges(shrunk, 'living', 'e', -10, 0), 'thu nhỏ về phía khung được');
+  assert.equal(resizeRoomEdges(shrunk, 'living', 'e', 10, 0), null, 'không thò ra thêm');
+  assert.ok(addRoom(wide, 'bedroom'));
 });
 
 console.log(`\n${passed} test cảnh, nhà riêng, ảnh bản vẽ passed.`);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.2 — 16/12/2026
+
+### Đổi
+- **Chọn mẫu nhà = bắt đầu nhà mới, chưa có đèn.** Trước đây chọn mẫu khi nhà đã có đèn (vd. tài khoản demo 8 đèn) thì đèn cũ được dời sang phòng mới; nay app hỏi lại rồi **gỡ hết đèn cũ khỏi mạng**, mở Sửa sơ đồ để chỉnh, bấm **Xong** thì sang bước **Thêm đèn cho từng phòng** như khách mới — người dùng tự đăng ký đèn cho phòng của mình. Bấm Huỷ thì nhà giữ nguyên.
+- **Phòng khớp theo ảnh bản vẽ, không còn giới hạn bề rộng.** Trước đây phòng chỉ nằm trong khung 9,2 m nên phóng to ảnh bản vẽ thì không kéo phòng phủ hết ảnh được. Nay vùng vẽ **nới theo ảnh** (`drawArea`): ảnh to tới đâu, phòng kéo / dời / thêm tới đó; khung nhìn tự nới ra (giữ yên trong lúc kéo), nút kéo, nhãn, đèn to theo để vẫn dễ chạm; mô hình 3D căn giữa theo nhà.
+- **Bỏ tính diện tích.** Sơ đồ chỉ cần khớp bản vẽ, không cần số đo: bỏ m² và "rộng × cao m" trên sơ đồ, ô phòng chỉ còn số đèn; bỏ ô **Đặt tỉ lệ** (`setScale`, `unitM`, `areaText`, `sizeText`, `roomArea`).
+- Test: bỏ H12 (đặt tỉ lệ), thêm H16 (vùng vẽ theo ảnh), E25 (chọn mẫu = nhà mới), E26 (phòng kéo theo ảnh phóng to); E05, E15, E24 kiểm khung phòng thay cho số mét.
+
 ## 2.1.1 — 15/12/2026
 
 ### Sửa

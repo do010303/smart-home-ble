@@ -2,15 +2,17 @@
 
 import { cctToChannels, estimatePowerW, kelvinToHex } from '../cct.js';
 import { FLOORS, FURNITURE, GATEWAY_FLOORPLAN_POS, ROOMS } from '../data.js';
-import { wallsOf } from '../layout.js';
+import { bboxOf, wallsOf } from '../layout.js';
 
 // Mô hình 3D căn hộ (Three.js, tải khi mở chế độ 3D lần đầu).
 // Mỗi đèn là một PointLight thật: màu theo Kelvin, cường độ theo độ sáng tuyến tính của driver.
 
 const THREE_URL = new URL('../vendor/three.module.min.js', import.meta.url).href;  // Đường dẫn Three.js trong js/vendor/
 const S = 0.1; // 1 đơn vị mặt bằng = 0,1 m
-const X = (x) => (x - 50) * S;  // Toạ độ mặt bằng x → mét
-const Z = (y) => (y - 50) * S;  // Toạ độ mặt bằng y → mét
+// Tâm mô hình = tâm khung bao các phòng (phòng được kéo ra ngoài khung 0–100 theo ảnh bản vẽ vẫn ở giữa)
+const center = { x: 50, y: 50, k: 1 };  // k: nhà to hơn khung chuẩn bao nhiêu lần → camera lùi xa theo
+const X = (x) => (x - center.x) * S;  // Toạ độ mặt bằng x → mét
+const Z = (y) => (y - center.y) * S;  // Toạ độ mặt bằng y → mét
 const WALL_H = 1.15; // cắt tường thấp để nhìn được vào trong phòng
 const WALL_T = 0.14;
 const CEIL = 2.45;
@@ -35,6 +37,8 @@ function strip(f, side, t) {
 const inset = (f, d) => ({ x: f.x + d, y: f.y + d, w: f.w - 2 * d, h: f.h - 2 * d });  // Thu nhỏ hình chữ nhật đều 4 cạnh
 
 export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpen }) {  // Dựng mô hình 3D căn hộ và trả { sync, flash, resetView, setDaylight, resize }
+  const box = bboxOf(ROOMS);
+  Object.assign(center, { x: box.x + box.w / 2, y: box.y + box.h / 2, k: Math.max(1, box.w / 92, box.h / 92) });
   const THREE = await import(THREE_URL);
   const canvas = host.querySelector('canvas');
   const labelLayer = host.querySelector('.fp3d-labels');
@@ -46,7 +50,7 @@ export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpe
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100 * center.k);
   const hemi = new THREE.HemisphereLight('#a9bde0', '#2b2520', 0.55);
   const sun = new THREE.DirectionalLight('#fff6e8', 0);
   sun.position.set(-6, 10, 4);
@@ -333,7 +337,7 @@ export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpe
   }
 
   // ------------------------------------------------ Camera xoay quanh nhà
-  const view = { theta: -0.6, phi: 0.86, radius: 19.5 };
+  const view = { theta: -0.6, phi: 0.86, radius: 19.5 * center.k };
   const target = new THREE.Vector3(0, 0.4, 0);
   function placeCamera() {  // Đặt camera theo góc xoay
     camera.position.set(
@@ -449,13 +453,13 @@ export async function mountFloorplan3D({ host, state, lightById, onToggle, onOpe
   canvas.addEventListener('pointercancel', end);
 
   function zoom(factor) {  // Phóng to / thu nhỏ
-    view.radius = Math.min(26, Math.max(6, view.radius * factor));
+    view.radius = Math.min(26 * center.k, Math.max(6, view.radius * factor));
     requestRender();
   }
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(1 + Math.sign(e.deltaY) * 0.08); }, { passive: false });
 
   function resetView() {  // Về góc nhìn mặc định
-    Object.assign(view, { theta: -0.6, phi: 0.86, radius: 19.5 });
+    Object.assign(view, { theta: -0.6, phi: 0.86, radius: 19.5 * center.k });
     requestRender();
   }
   function setDaylight(day) {  // Bật / tắt nắng ban ngày

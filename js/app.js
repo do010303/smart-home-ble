@@ -16,9 +16,9 @@ import {
 } from './data.js';
 import {
   LAYOUT_KEY, ROOM_TYPES, TEMPLATES, addRoom, bboxOf, clampInto, createHistory, fromTemplate, moveRoom,
-  areaText, bgBox, fitBackground, moveBackground, nearestRoom, normalizeLayout, relocateLights, removeRoom,
-  resizeBackgroundEdges, resizeRoomEdges, roomAt, scaleBackground, setBackground, setScale,
-  sizeText, snap, unitOf, updateRoom, wallsOf
+  CANVAS, bgBox, drawArea, fitBackground, moveBackground, nearestRoom, normalizeLayout, relocateLights, removeRoom,
+  resizeBackgroundEdges, resizeRoomEdges, roomAt, scaleBackground, setBackground,
+  snap, updateRoom, wallsOf
 } from './layout.js';
 import { pruneSceneRooms, sceneTargets } from './scenes.js';
 import { demoHome, homeKey, restoreHome, serializeHome } from './home.js';
@@ -688,8 +688,22 @@ function bindHome() {  // Gắn sự kiện cho các thẻ phòng (một lần, 
 
 // ---------------------------------------------------------------- 2. Sơ đồ Mặt bằng Nhà (Floorplan)
 
+// Khung nhìn sơ đồ: khung chuẩn 0–100; khi Sửa sơ đồ nới ra phủ hết ảnh bản vẽ, luôn phủ mọi phòng.
+// Đang kéo thì giữ nguyên khung (toạ độ ngón tay không bị trượt), thả tay mới tính lại.
+let viewK = 1;  // khung nhìn rộng gấp mấy lần 100 → nút kéo, dải cạnh to theo để vẫn dễ chạm
+function planView() {
+  const a = state.editing ? drawArea(state.layout) : { x: CANVAS.min, y: CANVAS.min, w: CANVAS.max - CANVAS.min, h: CANVAS.max - CANVAS.min };
+  const r = ROOMS.length ? bboxOf(ROOMS) : a;
+  const x0 = Math.min(a.x, r.x) - 4;
+  const y0 = Math.min(a.y, r.y) - 4;
+  return { x: x0, y: y0, w: Math.max(a.x + a.w, r.x + r.w) + 4 - x0, h: Math.max(a.y + a.h, r.y + r.h) + 4 - y0 };
+}
+
 function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo từng lớp
   const svg = $('#floorplan-svg');
+  const view = drag?.view ?? planView();
+  viewK = Math.max(view.w, view.h) / 100;
+  svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
 
   // 1. Defs Radial Gradients cho quầng sáng CCT từng đèn
   const defs = state.lights.map((l) => `
@@ -699,22 +713,24 @@ function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo t�
       <stop offset="100%" stop-color="${kelvinToHex(l.kelvin)}" stop-opacity="0" />
     </radialGradient>`).join('');
 
-  // 2. Nhãn phòng (tên, diện tích, số đèn) — co theo cỡ phòng
+  // 2. Nhãn phòng (tên, số đèn) — co theo cỡ phòng
+  const k = viewK;  // sơ đồ nới rộng → nhãn, đèn, gateway phóng theo để vẫn đọc / chạm được
+  const around = (x, y) => (k === 1 ? '' : ` transform="translate(${x} ${y}) scale(${k}) translate(${-x} ${-y})"`);
   const roomZones = ROOMS.map((r) => {
     const b = r.bounds;
-    const tw = Math.min(28, b.w - 4);
-    const tall = b.h >= 16;
+    const tw = Math.min(28, b.w / k - 4);
+    const tall = b.h / k >= 16;
     return `
-      <g class="room-zone" data-fp-room="${r.id}">
+      <g class="room-zone" data-fp-room="${r.id}"${around(b.x, b.y)}>
         <rect class="room-tag-bg" x="${b.x + 2}" y="${b.y + 2}" width="${tw}" height="${tall ? 7.2 : 4.6}" />
         <text class="room-tag-text" x="${b.x + 2 + tw / 2}" y="${b.y + 5.2}">${r.icon} ${escapeHtml(r.name)}</text>
-        ${tall ? `<text class="room-tag-area" x="${b.x + 2 + tw / 2}" y="${b.y + 8.2}">${areaText(b, unitOf(state.layout))} · ${roomLights(r.id).length} đèn</text>` : ''}
+        ${tall ? `<text class="room-tag-area" x="${b.x + 2 + tw / 2}" y="${b.y + 8.2}">${roomLights(r.id).length} đèn</text>` : ''}
       </g>`;
   }).join('');
 
   // 3. Quầng sáng (Glow cones)
   const glows = state.lights.map((l) => `
-    <circle class="fp-glow" data-glow="${l.id}" cx="${l.fx}" cy="${l.fy}" r="22" fill="url(#fp-glow-${l.id})" style="${state.fpOptions.glow ? '' : 'display:none;'}" />
+    <circle class="fp-glow" data-glow="${l.id}" cx="${l.fx}" cy="${l.fy}" r="${22 * k}" fill="url(#fp-glow-${l.id})" style="${state.fpOptions.glow ? '' : 'display:none;'}" />
   `).join('');
 
   // 4. Đường truyền Mesh trên mặt bằng
@@ -727,7 +743,7 @@ function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo t�
 
   // 5. Đèn (Fixtures)
   const fixtures = state.lights.map((l) => `
-    <g class="fp-fixture${l.relay ? ' relay' : ''}${l.on ? '' : ' is-off'}" data-fp-light="${l.id}">
+    <g class="fp-fixture${l.relay ? ' relay' : ''}${l.on ? '' : ' is-off'}" data-fp-light="${l.id}"${around(l.fx, l.fy)}>
       <title>${escapeHtml(l.name)} (${l.room}) · ${l.watts}W · ${l.on ? `${l.kelvin}K · ${l.lightness}%` : 'Đang tắt'}</title>
       <circle class="fp-fixture-base" cx="${l.fx}" cy="${l.fy}" r="4.2" />
       <circle class="fp-fixture-ring" cx="${l.fx}" cy="${l.fy}" r="3.4" fill="none" />
@@ -737,7 +753,7 @@ function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo t�
 
   // 6. Gateway
   const gw = `
-    <g class="fp-gw${state.gatewayOnline ? '' : ' offline'}">
+    <g class="fp-gw${state.gatewayOnline ? '' : ' offline'}"${around(GATEWAY_FLOORPLAN_POS.x, GATEWAY_FLOORPLAN_POS.y)}>
       <title>Gateway trung tâm GW-01 (0x0001)</title>
       <circle class="fp-gw-pulse" cx="${GATEWAY_FLOORPLAN_POS.x}" cy="${GATEWAY_FLOORPLAN_POS.y}" r="4" />
       <circle class="fp-gw-core" cx="${GATEWAY_FLOORPLAN_POS.x}" cy="${GATEWAY_FLOORPLAN_POS.y}" r="3.6" />
@@ -747,12 +763,12 @@ function buildFloorplan() {  // Vẽ toàn bộ sơ đồ 2D bằng SVG theo t�
   svg.innerHTML = `
     <defs>${FLOOR_PATTERNS}${defs}<pattern id="fp-grid" width="10" height="10" x="4" y="4" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" class="ed-grid-line" /></pattern></defs>
     <!-- Nền, sàn từng phòng, nội thất -->
-    <rect class="fp-bg" x="0" y="0" width="100" height="100" rx="3" />
+    <rect class="fp-bg" x="${view.x}" y="${view.y}" width="${view.w}" height="${view.h}" rx="3" />
     ${ROOMS.map((r) => { const z = roomZone(r); return `<rect class="fp-floor" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#fp-${FLOORS[r.id] ?? 'wood'})" />`; }).join('')}
     <g class="fp-furniture">${furnitureSvg(FURNITURE)}</g>
     <!-- Phòng tối dần khi tắt đèn -->
     ${ROOMS.map((r) => { const z = roomZone(r); return `<rect class="fp-shade" data-shade="${r.id}" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" />`; }).join('')}
-    ${state.editing ? '<rect class="ed-grid" x="4" y="4" width="92" height="92" fill="url(#fp-grid)" />' : ''}
+    ${state.editing ? (() => { const a = drawArea(state.layout); return `<rect class="ed-grid" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="url(#fp-grid)" />`; })() : ''}
     ${planImage()}
     <!-- Tường: cạnh của từng phòng (cạnh chung chỉ vẽ 1 lần) + tường bao -->
     ${wallsOf(ROOMS).map(([x1, y1, x2, y2]) => `<line class="fp-inner-wall" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" />`).join('')}
@@ -1022,7 +1038,6 @@ function editorLayer() {  // Lớp chỉnh sửa trên SVG: khung phòng kéo đ
     const b = r.bounds;
     return `<g class="ed-room${r.id === state.selectedRoom ? ' is-selected' : ''}" data-ed-room="${r.id}">
       <rect class="ed-room-rect" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" />
-      <text class="ed-size" x="${b.x + b.w / 2}" y="${b.y + b.h - 2.2}">${sizeText(b, unitOf(state.layout))}</text>
       ${edgeHandles(b, `data-room="${r.id}"`, r.id === state.selectedRoom)}
     </g>`;
   }).join('');
@@ -1033,18 +1048,20 @@ function editorLayer() {  // Lớp chỉnh sửa trên SVG: khung phòng kéo đ
 const EDGE_T = 4;
 function edgeHandles(b, attr, showBars) {
   const { x, y, w, h } = b;
-  const c = Math.min(EDGE_T, w / 3, h / 3);
+  const T = EDGE_T * viewK;
+  const k = viewK;
+  const c = Math.min(T, w / 3, h / 3);
   const bands = [
-    ['n', x + c, y - EDGE_T / 2, w - 2 * c, EDGE_T], ['s', x + c, y + h - EDGE_T / 2, w - 2 * c, EDGE_T],
-    ['w', x - EDGE_T / 2, y + c, EDGE_T, h - 2 * c], ['e', x + w - EDGE_T / 2, y + c, EDGE_T, h - 2 * c]
+    ['n', x + c, y - T / 2, w - 2 * c, T], ['s', x + c, y + h - T / 2, w - 2 * c, T],
+    ['w', x - T / 2, y + c, T, h - 2 * c], ['e', x + w - T / 2, y + c, T, h - 2 * c]
   ].map(([e, bx, by, bw, bh]) => `<rect class="ed-edge h-${e}" data-edge="${e}" ${attr} x="${bx}" y="${by}" width="${bw}" height="${bh}"><title>Kéo để đổi kích thước</title></rect>`);
   const bars = showBars ? [
-    ['n', x + w / 2 - 4, y - 0.8, 8, 1.6], ['s', x + w / 2 - 4, y + h - 0.8, 8, 1.6],
-    ['w', x - 0.8, y + h / 2 - 4, 1.6, 8], ['e', x + w - 0.8, y + h / 2 - 4, 1.6, 8]
-  ].map(([e, bx, by, bw, bh]) => `<rect class="ed-bar h-${e}" data-edge="${e}" ${attr} x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="0.8" />`) : [];
-  const s = 3.2;
+    ['n', x + w / 2 - 4 * k, y - 0.8 * k, 8 * k, 1.6 * k], ['s', x + w / 2 - 4 * k, y + h - 0.8 * k, 8 * k, 1.6 * k],
+    ['w', x - 0.8 * k, y + h / 2 - 4 * k, 1.6 * k, 8 * k], ['e', x + w - 0.8 * k, y + h / 2 - 4 * k, 1.6 * k, 8 * k]
+  ].map(([e, bx, by, bw, bh]) => `<rect class="ed-bar h-${e}" data-edge="${e}" ${attr} x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${0.8 * k}" />`) : [];
+  const s = 3.2 * k;
   const corners = [['nw', x, y], ['ne', x + w, y], ['sw', x, y + h], ['se', x + w, y + h]]
-    .map(([e, cx, cy]) => `<rect class="ed-handle h-${e}" data-edge="${e}" ${attr}${e === 'se' && attr.startsWith('data-room') ? ` data-ed-resize="${attr.slice(11, -1)}"` : ''} x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" rx="0.7"><title>Kéo để đổi kích thước</title></rect>`);
+    .map(([e, cx, cy]) => `<rect class="ed-handle h-${e}" data-edge="${e}" ${attr}${e === 'se' && attr.startsWith('data-room') ? ` data-ed-resize="${attr.slice(11, -1)}"` : ''} x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" rx="${0.7 * k}"><title>Kéo để đổi kích thước</title></rect>`);
   return [...bands, ...bars, ...corners].join('');
 }
 
@@ -1054,7 +1071,7 @@ function pickEdge(p, el) {
   const room = roomAt(ROOMS, p.x, p.y);
   if (room) {
     const b = room.bounds;
-    const t = EDGE_T / 2 + 0.6;
+    const t = (EDGE_T / 2 + 0.6) * viewK;
     const edges = (Math.abs(p.y - b.y) <= t ? 'n' : Math.abs(p.y - b.y - b.h) <= t ? 's' : '')
       + (Math.abs(p.x - b.x) <= t ? 'w' : Math.abs(p.x - b.x - b.w) <= t ? 'e' : '');
     if (edges) return { id: room.id, edges };
@@ -1062,7 +1079,7 @@ function pickEdge(p, el) {
   return { id: el.dataset.room, edges: el.dataset.edge };
 }
 
-function svgPoint(e) {  // Toạ độ chuột → toạ độ sơ đồ (0–100)
+function svgPoint(e) {  // Toạ độ chuột → toạ độ sơ đồ
   const svg = $('#floorplan-svg');
   const pt = svg.createSVGPoint();
   pt.x = e.clientX;
@@ -1076,9 +1093,7 @@ function renderRoomForm() {  // Ô sửa tên / loại / xoá của phòng đang
   if (!r) return;
   if (document.activeElement !== $('#fp-room-name')) $('#fp-room-name').value = r.name;
   $('#fp-room-type').value = r.type;
-  const unit = unitOf(state.layout);
-  $('#fp-room-size').textContent = `${sizeText(r.bounds, unit)} · ${areaText(r.bounds, unit)} · ${roomLights(r.id).length} đèn`;
-  if (document.activeElement !== $('#fp-room-real')) $('#fp-room-real').value = (r.bounds.w * unit).toFixed(1);
+  $('#fp-room-size').textContent = `${roomLights(r.id).length} đèn`;
 }
 
 function renderEditor() {  // Thanh công cụ Sửa sơ đồ
@@ -1158,13 +1173,29 @@ function openTemplates() {  // Hộp chọn mẫu nhà
   $('#template-dialog').showModal();
 }
 
-function applyTemplate(id) {
+// Chọn mẫu nhà = bắt đầu một nhà mới, CHƯA CÓ ĐÈN: đèn cũ (nếu có) được gỡ khỏi mạng,
+// vẽ xong sơ đồ thì sang bước thêm đèn cho từng phòng như khách mới.
+async function applyTemplate(id) {
   $('#template-dialog').close();
+  const label = TEMPLATES[id].label;
+  const count = state.lights.length;
+  if (count && !(await confirmAsk('Làm nhà mới từ mẫu?',
+    `“${label}” là một nhà mới chưa có đèn. ${count} đèn hiện có sẽ được gỡ khỏi mạng — sau khi chỉnh sơ đồ, bạn tự thêm đèn cho từng phòng.`,
+    `Dùng mẫu, gỡ ${count} đèn`))) return;
+  if (count) {
+    state.lights.forEach((l) => transmit({ bytes: encodeNodeReset(), dst: l.unicast, targets: [l], ack: true }));
+    state.lights = [];
+    if (state.openLightId) $('#device-sheet').close();
+    state.setup = 'plan';  // bấm Xong ở Sửa sơ đồ → mở bước thêm đèn
+    layoutHistory.clear();  // nhà mới: không hoàn tác về nhà cũ (đèn cũ đã gỡ)
+  }
   const next = fromTemplate(id);
   const { background } = state.layout;  // giữ ảnh bản vẽ đã tải (vẽ mẫu đè lên ảnh)
-  commitLayout(background ? { ...next, background } : next);
+  commitLayout(background ? { ...next, background } : next, { record: !count });
   state.selectedRoom = null;
-  toast(`Đã dùng mẫu “${TEMPLATES[id].label}”. Bấm ✏️ Sửa sơ đồ để chỉnh theo nhà bạn.`);
+  toast(state.setup !== 'done'
+    ? `Đã dùng mẫu “${label}” — nhà chưa có đèn. Chỉnh sơ đồ cho khớp nhà bạn rồi bấm Xong để thêm đèn.`
+    : `Đã dùng mẫu “${label}”. Bấm ✏️ Sửa sơ đồ để chỉnh theo nhà bạn.`);
   if (id === 'blank' || state.setup !== 'done' || !state.editing) {
     setView('home');
     if (id === 'blank' || state.setup !== 'done') setEditing(true);  // khách mới: chỉnh mẫu cho khớp nhà thật
@@ -1236,7 +1267,7 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
       if (!kind) return;
       e.preventDefault();
       svg.setPointerCapture(e.pointerId);
-      drag = { kind, edges: edge?.dataset.edge, x0: p.x, y0: p.y, moved: false, base: state.layout, before: snapshot() };
+      drag = { kind, edges: edge?.dataset.edge, x0: p.x, y0: p.y, moved: false, base: state.layout, before: snapshot(), view: planView() };
       return;
     }
     const resize = e.target.closest('[data-edge][data-room]');
@@ -1249,7 +1280,7 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
     e.preventDefault();
     svg.setPointerCapture(e.pointerId);
     Object.assign(drag, {
-      x0: p.x, y0: p.y, moved: false, base: state.layout, before: snapshot(),
+      x0: p.x, y0: p.y, moved: false, base: state.layout, before: snapshot(), view: planView(),
       lights0: state.lights.map(({ id, room: r, fx, fy }) => ({ id, room: r, fx, fy }))
     });
     if (drag.kind !== 'light') { state.selectedRoom = drag.id; renderRoomForm(); }
@@ -1260,7 +1291,7 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
     const p = svgPoint(e);
     const dx = p.x - drag.x0;
     const dy = p.y - drag.y0;
-    if (!drag.moved && Math.hypot(dx, dy) < 1) return;
+    if (!drag.moved && Math.hypot(dx, dy) < viewK) return;
     drag.moved = true;
     if (drag.kind === 'bg-move' || drag.kind === 'bg-resize') {
       state.layout = drag.kind === 'bg-move'
@@ -1272,8 +1303,9 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
     if (drag.kind === 'light') {
       const l = lightById(drag.id);
       const s0 = drag.lights0.find((x) => x.id === drag.id);
-      l.fx = Math.round(Math.min(96, Math.max(4, s0.fx + dx)) * 10) / 10;
-      l.fy = Math.round(Math.min(96, Math.max(4, s0.fy + dy)) * 10) / 10;
+      const a = drawArea(state.layout);
+      l.fx = Math.round(Math.min(a.x + a.w, Math.max(a.x, s0.fx + dx)) * 10) / 10;
+      l.fy = Math.round(Math.min(a.y + a.h, Math.max(a.y, s0.fy + dy)) * 10) / 10;
       buildFloorplan();
       return;
     }
@@ -1341,13 +1373,6 @@ function bindEditor() {  // Gắn sự kiện chế độ Sửa sơ đồ
   $('#fp-bg-remove').addEventListener('click', () => {
     commitLayout(setBackground(state.layout, null));
     toast('Đã bỏ ảnh bản vẽ (hoàn tác được)');
-  });
-  $('#fp-room-scale').addEventListener('click', () => {
-    const r = roomById.get(state.selectedRoom);
-    const next = r && setScale(state.layout, r.id, $('#fp-room-real').value);
-    if (!next) { toast('Nhập chiều rộng thật hợp lệ (ví dụ 4,2)'); return; }
-    commitLayout(next);
-    toast(`Đã đặt tỉ lệ: ${r.name} rộng ${sizeText(r.bounds, unitOf(next)).split(' × ')[0]} m — mọi phòng tính lại theo tỉ lệ này`);
   });
   $('#fp-undo').addEventListener('click', undoLayout);
   $('#fp-redo').addEventListener('click', redoLayout);

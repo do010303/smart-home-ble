@@ -13,7 +13,7 @@ Web app (cài được như ứng dụng điện thoại) cho hệ thống chi�
 | Màn hình | Nội dung |
 | --- | --- |
 | Bắt đầu (khách mới) | Nhà trống → **3 bước**: tạo sơ đồ (tải **ảnh bản vẽ** làm nền / chọn mẫu / tự vẽ) → **thêm đèn cho từng phòng** (Nháy thử, chọn phòng) → thử cảnh. Mỗi tài khoản một nhà riêng |
-| Nhà của tôi | **Tự thiết kế nhà**: chọn mẫu (1 PN, 2 PN, Studio, tự vẽ) hoặc vẽ đè lên ảnh bản vẽ, **đặt tỉ lệ** theo mét thật, rồi **✏️ Sửa sơ đồ** — thêm / kéo / đổi cỡ / đổi tên / xoá phòng, kéo đèn tới chỗ mới, hoàn tác. Sơ đồ căn hộ 2D có nội thất hoặc **mô hình 3D** xoay được (mỗi đèn chiếu sáng thật theo màu và độ sáng), bấm đèn để bật/tắt; bên cạnh là **điều khiển theo phòng**: công tắc, độ sáng, màu, 3 kiểu sáng chọn nhanh riêng từng phòng (Đón khách, Bữa tối ấm, Ngủ ngon, Tập trung…), từng đèn trong phòng |
+| Nhà của tôi | **Tự thiết kế nhà**: chọn mẫu (1 PN, 2 PN, Studio, tự vẽ) hoặc vẽ đè lên ảnh bản vẽ (phóng to ảnh bao nhiêu thì phòng kéo theo tới đó), rồi **✏️ Sửa sơ đồ** — thêm / kéo / đổi cỡ / đổi tên / xoá phòng, kéo đèn tới chỗ mới, hoàn tác. Sơ đồ căn hộ 2D có nội thất hoặc **mô hình 3D** xoay được (mỗi đèn chiếu sáng thật theo màu và độ sáng), bấm đèn để bật/tắt; bên cạnh là **điều khiển theo phòng**: công tắc, độ sáng, màu, 3 kiểu sáng chọn nhanh riêng từng phòng (Đón khách, Bữa tối ấm, Ngủ ngon, Tập trung…), từng đèn trong phòng |
 | Thiết bị | **Quét** đèn mới (radar, cường độ tín hiệu), **thêm** vào phòng qua provisioning 7 bước, **nháy nhận diện**, **đổi tên / chuyển phòng / xoá** khỏi mạng; thử **Bluetooth thật** của máy qua Web Bluetooth |
 | Chi tiết đèn | Slider gradient 2700–6500 K, preset, PWM kênh ấm/lạnh, công suất, gói tin hex, nháy nhận diện |
 | Cảnh | 6 cảnh mặc định (sửa được, khôi phục được) + **cảnh tự tạo**: tên, biểu tượng, màu, độ sáng, chọn phòng; gọi cho toàn nhà hoặc từng phòng (Scene Recall) |
@@ -60,7 +60,7 @@ smart-home-ble/
 │   ├── app.js        # state, điều hướng, điều khiển đèn, các màn hình gốc
 │   ├── api.js        # REST API Gateway mô phỏng + window.HomeMeshAPI
 │   ├── auth.js       # tài khoản: băm mật khẩu, phiên, mã khôi phục
-│   ├── layout.js     # sơ đồ nhà: mẫu, kiểm tra hợp lệ, kéo / đổi cỡ, hoàn tác, ảnh bản vẽ, tỉ lệ
+│   ├── layout.js     # sơ đồ nhà: mẫu, kiểm tra hợp lệ, kéo / đổi cỡ, hoàn tác, ảnh bản vẽ, vùng vẽ nới theo ảnh
 │   ├── scenes.js     # cảnh mặc định + cảnh tự tạo: tạo / sửa / xoá / khôi phục
 │   ├── home.js       # nhà riêng của từng tài khoản, nhà trống / nhà mẫu
 │   ├── cct.js        # màu & driver (Kelvin → RGB, trộn PWM, công suất)
@@ -152,10 +152,10 @@ Cần Node.js 18 trở lên.
 
 ```bash
 npm test               # 73 unit test
-npm install && npx playwright test   # 24 kịch bản E2E × máy tính + điện thoại
+npm install && npx playwright test   # 26 kịch bản E2E × máy tính + điện thoại
 ```
 
-30 + 10 + 18 + 15 unit test. Cảnh & nhà riêng: luôn đủ 6 cảnh mặc định, tạo / sửa / xoá / khôi phục, cảnh theo phòng, khách mới nhà trống, ảnh bản vẽ chỉ nhận ảnh hợp lệ, đặt tỉ lệ. Tài khoản: email/mật khẩu hợp lệ, không lưu mật khẩu thô, phiên hết hạn, khoá sau 5 lần sai, quên mật khẩu bằng mã, đổi mật khẩu, xoá tài khoản. Còn lại: màu & PWM, mã hoá gói tin (gồm Health Attention, Node Reset, Subscription Overwrite), độ trễ một chiều / khứ hồi, quét thiết bị, cài đặt và sao lưu, API, vị trí nội thất, kiểu sáng theo phòng, MAC gateway.
+30 + 10 + 18 + 15 unit test. Cảnh & nhà riêng: luôn đủ 6 cảnh mặc định, tạo / sửa / xoá / khôi phục, cảnh theo phòng, khách mới nhà trống, ảnh bản vẽ chỉ nhận ảnh hợp lệ, phòng kéo ra theo ảnh phóng to. Tài khoản: email/mật khẩu hợp lệ, không lưu mật khẩu thô, phiên hết hạn, khoá sau 5 lần sai, quên mật khẩu bằng mã, đổi mật khẩu, xoá tài khoản. Còn lại: màu & PWM, mã hoá gói tin (gồm Health Attention, Node Reset, Subscription Overwrite), độ trễ một chiều / khứ hồi, quét thiết bị, cài đặt và sao lưu, API, vị trí nội thất, kiểu sáng theo phòng, MAC gateway.
 
 Test thủ công: `docs/TEST_CASES.md`.
 

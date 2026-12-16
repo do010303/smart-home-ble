@@ -80,3 +80,23 @@ export const PLAN_PNG = Buffer.from(
 );
 
 export const roomNames = (page) => page.locator('#rooms .room-card h3').allTextContents();
+
+// Kéo trên sơ đồ: máy tính dùng chuột, điện thoại dùng sự kiện chạm thật (CDP).
+export async function dragAny(page, isMobile, from, to) {
+  if (!isMobile) return dragOnMap(page, from, to);
+  const cdp = await page.context().newCDPSession(page);
+  const a = await mapPoint(page, from.x, from.y);
+  const z = await mapPoint(page, to.x, to.y);
+  const touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y }] : [] });
+  await touch('touchStart', a);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', { x: a.x + (z.x - a.x) * i / 10, y: a.y + (z.y - a.y) * i / 10 });
+  await touch('touchEnd');
+}
+
+// Khung phòng đã lưu của tài khoản đang đăng nhập.
+export function roomBounds(page, id) {
+  return page.evaluate((rid) => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('homemesh-home-v2:'));
+    return JSON.parse(localStorage.getItem(k)).layout.rooms.find((r) => r.id === rid).bounds;
+  }, id);
+}

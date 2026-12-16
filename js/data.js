@@ -1,6 +1,6 @@
 'use strict';
 
-import { ROOM_TYPES, deriveRoom, fromTemplate, unitOf } from './layout.js';
+import { ROOM_TYPES, deriveRoom, fromTemplate } from './layout.js';
 import { DEFAULT_SCENES } from './scenes.js';
 
 // Phòng, nội thất, sàn, vị trí gateway: dữ liệu SỐNG, nạp từ sơ đồ người dùng tự thiết kế (js/layout.js).
@@ -11,7 +11,7 @@ export const FLOORS = {};  // id phòng → 'wood' | 'tile'
 export const GATEWAY_FLOORPLAN_POS = { x: 48, y: 48 };  // Vị trí gateway trên mặt bằng
 
 export function applyLayout(layout) {  // Nạp sơ đồ vào ROOMS / FURNITURE / FLOORS / GATEWAY_FLOORPLAN_POS
-  ROOMS.splice(0, ROOMS.length, ...layout.rooms.map((r) => deriveRoom(r, unitOf(layout))));
+  ROOMS.splice(0, ROOMS.length, ...layout.rooms.map((r) => deriveRoom(r)));
   FURNITURE.splice(0, FURNITURE.length, ...layout.furniture.map((f) => ({ ...f })));
   Object.keys(FLOORS).forEach((k) => delete FLOORS[k]);
   ROOMS.forEach((r) => { FLOORS[r.id] = r.floor; });

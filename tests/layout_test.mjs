@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   MAX_ROOMS, MIN_SIZE, ROOM_TYPES, TEMPLATES, addRoom, bboxOf, clampInto, cleanName, createHistory, fromTemplate,
-  inCanvas, moveRoom, nearestRoom, normalizeLayout, overlaps, relocateLights, removeRoom, resizeRoom, roomArea,
-  roomAt, sizeText, snap, updateRoom, validateLayout, wallsOf
+  inCanvas, moveRoom, nearestRoom, normalizeLayout, overlaps, relocateLights, removeRoom, resizeRoom,
+  roomAt, snap, updateRoom, validateLayout, wallsOf
 } from '../js/layout.js';
 import { DEFAULT_LIGHTS, ROOMS, applyLayout, presetsFor } from '../js/data.js';
 import { buildBackup, parseBackup, sanitizeSettings } from '../js/settings.js';
@@ -43,18 +43,16 @@ test('Sơ đồ lỗi bị báo đúng: 0 phòng, tên trống, quá nhỏ, ra n
   const bad = (patch) => validateLayout({ rooms: [{ id: 'a', type: 'living', name: 'A', bounds: { x: 10, y: 10, w: 20, h: 20 }, ...patch }] }).join();
   assert.match(bad({ name: '  ' }), /chưa có tên/);
   assert.match(bad({ bounds: { x: 10, y: 10, w: 6, h: 20 } }), /nhỏ hơn/);
-  assert.match(bad({ bounds: { x: 90, y: 10, w: 20, h: 20 } }), /ngoài khung/);
+  assert.match(bad({ bounds: { x: 990, y: 10, w: 20, h: 20 } }), /ngoài khung/);
   assert.match(bad({ type: 'garage' }), /loại phòng/);
   assert.match(bad({ bounds: { x: 10, y: 10, w: NaN, h: 20 } }), /kích thước/);
   const dup = { rooms: [{ id: 'a', type: 'living', name: 'A', bounds: { x: 4, y: 4, w: 20, h: 20 } }, { id: 'a', type: 'living', name: 'B', bounds: { x: 40, y: 4, w: 20, h: 20 } }] };
   assert.match(validateLayout(dup).join(), /trùng/);
 });
 
-test('Bắt lưới 0,2 m, diện tích và kích thước hiển thị theo mét', () => {
+test('Bắt lưới 0,2 m', () => {
   assert.equal(snap(13), 14);
   assert.equal(snap(-2.9), -2);
-  assert.equal(roomArea({ w: 40, h: 30 }), 12);
-  assert.equal(sizeText({ w: 44, h: 46 }), '4,4 × 4,6 m');
 });
 
 test('Dời phòng: nội thất đi theo; chạm phòng khác hoặc ra ngoài khung → từ chối', () => {
