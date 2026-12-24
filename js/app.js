@@ -30,10 +30,8 @@ import { executeApiRequest, registerGlobalApi } from './api.js';
 import { MAC_RE, SETTINGS_KEY, gatewayBaseUrl, resolveTheme, sanitizeSettings } from './settings.js';
 import { mountDevices } from './ui/devices.js';
 import { mountScanPanel } from './ui/scanpanel.js';
-import { mountShare } from './ui/share.js';
 import { mountGuide } from './ui/guide.js';
 import { mountHelp } from './ui/help.js';
-import { shareKey } from './share.js';
 import { mountSettings } from './ui/settings.js';
 import { mountAccount } from './ui/account.js';
 import { mountScenes } from './ui/scenes.js';
@@ -53,7 +51,7 @@ const VIEW_TITLES = {  // Nhãn nhỏ + tiêu đề của từng màn hình
   settings: ['Tuỳ chỉnh ứng dụng', 'Cài đặt']
 };
 const views = {};  // Nơi giữ 2 màn hình mount từ js/ui/ (devices, settings)
-// Trang phụ (Mạng Mesh, Nhật ký): mở từ Cài đặt → Mạng & gateway, không có trên thanh điều hướng.
+// Trang phụ (Mạng Mesh, Nhật ký): mở từ Cài đặt → Mạng & gateway, chỉ khi bật Chế độ kỹ thuật (Developer options).
 const TECH_VIEWS = new Set(['mesh', 'log']);
 const openRooms = new Set(); // phòng đang mở danh sách đèn
 
@@ -108,28 +106,10 @@ function load() {  // Đọc cài đặt (chung cả máy) và nhà của tài k
   const legacyTheme = readStorage(THEME_KEY);
   if (!savedSettings && (legacyTheme === 'dark' || legacyTheme === 'light')) state.settings.theme = legacyTheme;
   state.uid = createAuth().currentUser()?.id ?? 'guest';
-  const shared = readJson(shareKey(state.uid))?.mode === 'guest' ? readJson(sharedCacheKey()) : null;  // đang là khách nhà người khác
-  useHome(restoreHome(shared ?? readJson(homeKey(state.uid)), {
+  useHome(restoreHome(readJson(homeKey(state.uid)), {
     userId: state.uid,
     legacy: { main: readJson(STORAGE_KEY), layout: readJson(LAYOUT_KEY) }
   }));
-}
-
-const sharedCacheKey = () => `homemesh-shared-cache:${state.uid}`;  // bản nhà chia sẻ gần nhất (khách mở app khi chưa có mạng)
-
-// Nạp nhà từ server chia sẻ (hoặc nhà riêng khi rời nhà chia sẻ), giữ tầng đang xem nếu còn
-function applyHome(saved) {
-  const keep = state.level;
-  if (state.editing) setEditing(false);
-  useHome(restoreHome(saved, { userId: state.uid }));
-  if (state.levels.some((l) => l.id === keep)) useLevel(keep);
-  layoutHistory.clear();
-  invalidate3D();
-  rebuildAll();
-  views.scenes?.render();
-  views.setup?.render();
-  renderGateway();
-  renderPathControl();
 }
 
 function useHome(home) {  // Nạp một "ngôi nhà" (sơ đồ, đèn, cảnh, tiến độ) vào state
@@ -164,13 +144,11 @@ function storeLayout(next) {
 
 function save() {  // Ghi nhà của tài khoản + cài đặt vào localStorage
   try {
-    // Khách nhà người khác: không ghi đè nhà riêng, chỉ giữ bản nhà chia sẻ
-    localStorage.setItem(state.share?.mode === 'guest' ? sharedCacheKey() : homeKey(state.uid), JSON.stringify(serializeHome(state)));
+    localStorage.setItem(homeKey(state.uid), JSON.stringify(serializeHome(state)));
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
   } catch {
     toast('Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn (ảnh bản vẽ quá lớn?)');
   }
-  views.share?.onSave();  // nhà đang chia sẻ → gửi lên server
 }
 
 function withDerived(lights) {  // Thêm trường tính được: số hop, RSSI, toạ độ mặt bằng, firmware
@@ -196,6 +174,7 @@ function applyTheme() {  // Gắn data-theme lên <html>, đổi icon, màu than
   $('#theme-text').textContent = isDark ? 'Tối' : 'Sáng';
   $('meta[name="theme-color"]').setAttribute('content', isDark ? '#0E1116' : '#F8FAFC');
   document.documentElement.classList.toggle('no-motion', !state.settings.animations);
+  document.documentElement.dataset.dev = state.settings.devMode ? 'on' : 'off';  // CSS .dev-only: công cụ kỹ thuật
   views.native?.render();  // app Android: thanh trạng thái đổi màu theo
 }
 
@@ -523,6 +502,7 @@ function refresh() {  // Lưu rồi vẽ lại những gì đang hiện trên m�
 function setView(view) {  // Chuyển màn hình: đổi class is-active và vẽ màn hình mới
   if (view === 'floorplan') view = 'home'; // link cũ ?view=floorplan
   if (!(view in VIEW_TITLES)) view = 'home';
+  if (TECH_VIEWS.has(view) && !state.settings.devMode) view = 'settings';  // trang kỹ thuật cần bật Chế độ kỹ thuật
   state.view = view;
   const navView = TECH_VIEWS.has(view) ? 'settings' : view;
   $$('.nav-item').forEach((b) => b.classList.toggle('is-active', b.dataset.view === navView));
@@ -1408,7 +1388,6 @@ function selectLight(id) {  // Chọn đèn khi Sửa sơ đồ (bấm / chạm 
 }
 
 function setEditing(on) {  // Bật / tắt chế độ Sửa sơ đồ (luôn ở bản 2D)
-  if (on && views.share && !views.share.canEdit()) { toast('Thành viên chỉ điều khiển đèn — nhờ chủ nhà cấp quyền Quản lý để sửa'); return; }
   const was = state.editing;
   state.editing = on;
   if (!on) state.bgAdjust = false;
@@ -1420,7 +1399,6 @@ function setEditing(on) {  // Bật / tắt chế độ Sửa sơ đồ (luôn �
     ? '✏️ Kéo phòng để di chuyển, kéo cạnh hoặc góc phòng để đổi kích thước, kéo đèn tới chỗ mới. Bấm vào phòng để đổi tên, loại hoặc xoá. Phòng bé quá: phóng to bằng nút + ở góc sơ đồ, Ctrl + cuộn chuột hoặc chụm 2 ngón.'
     : '💡 Bấm vào đèn để bật/tắt, bấm tên phòng để chỉnh cả phòng.';
   if (was && !on) views.setup?.afterEdit();  // khách mới: vẽ xong sơ đồ → sang bước thêm đèn
-  if (was && !on) views.share?.afterEdit();  // thay đổi từ người khác đến trong lúc sửa
   views.setup?.render();
 }
 
@@ -2320,7 +2298,6 @@ function quickProvision(target, roomId, name, at = null) {  // Tạo đèn mới
 
 // Quét & thêm đèn: mở Sửa sơ đồ (trang Nhà) với khung quét; at = chỗ đặt đã chạm sẵn trong phòng.
 function openScan({ at = null } = {}) {
-  if (views.share && !views.share.canEdit()) { toast('Thành viên không thêm đèn được — nhờ chủ nhà cấp quyền Quản lý'); return; }
   if (state.view !== 'home') setView('home');
   if (state.fpOptions.mode === '3d') setFloorplanMode('2d', { quiet: true });
   if (!state.editing) setEditing(true);
@@ -2468,11 +2445,6 @@ function context() {  // Gói các hàm / dữ liệu app.js cho module js/ui/ d
     levelRooms,
     levelLights,
     showGuide: () => views.guide?.show(),
-    currentUser: () => createAuth().currentUser(),
-    serializeHome: () => serializeHome(state),
-    applyHome,
-    cacheShared: (home) => { try { localStorage.setItem(sharedCacheKey(), JSON.stringify(home)); } catch { /* bỏ qua */ } },
-    useOwnHome: () => { try { localStorage.removeItem(sharedCacheKey()); } catch { /* bỏ qua */ } applyHome(readJson(homeKey(state.uid))); },
     refresh, rebuildAll, replaceLights, replaceHouse, openTemplates, resetAll, clearMetrics, updateSettings,
     confirmAsk, copyText, downloadJson, latencyClass, effectivePath, showWelcome, setView,
     saveScenes, quickProvision, setEditing, usePlanImage, applyTemplate, useDemoHome, save
@@ -2532,7 +2504,6 @@ function init() {  // Chạy một lần khi trang mở
   views.scenes = mountScenes(ctx);  // Cảnh: chọn, tạo, sửa, xoá
   views.setup = mountSetup(ctx);    // Khách mới: tạo sơ đồ → thêm đèn
   views.native = mountNative(ctx);  // App Android: nút Back, thanh trạng thái, rung
-  views.share = mountShare(ctx);    // Chia sẻ nhà qua server trên laptop
   views.guide = mountGuide(ctx);    // Hướng dẫn tạo sơ đồ từng bước (người mới)
   views.help = mountHelp(ctx);      // Nút ❓ Hướng dẫn trên thanh trên cùng
 

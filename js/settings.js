@@ -4,7 +4,7 @@ import { LOAD_PROFILES, PATHS } from './mesh.js';
 import { validateLayout } from './layout.js';
 import { normalizeScenes } from './scenes.js';
 
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 export const SETTINGS_KEY = 'homemesh-settings-v1';
 export const BACKUP_FORMAT = 'homemesh-backup';
 
@@ -21,7 +21,8 @@ export const DEFAULT_SETTINGS = Object.freeze({  // Giá trị cài đặt mặc
   throttleMs: 60,
   loadProfile: 'normal',
   attentionSeconds: 5,
-  animations: true
+  animations: true,
+  devMode: false              // Chế độ kỹ thuật (Developer options): hiện công cụ mesh, gateway, gói tin
 });
 
 // Giới hạn cho từng trường số: [min, max].
@@ -56,6 +57,7 @@ export function sanitizeSettings(raw) {
   if (src.loadProfile in LOAD_PROFILES) out.loadProfile = src.loadProfile;
   if (typeof src.autoFallback === 'boolean') out.autoFallback = src.autoFallback;
   if (typeof src.animations === 'boolean') out.animations = src.animations;
+  if (typeof src.devMode === 'boolean') out.devMode = src.devMode;
 
   for (const [key, range] of Object.entries(SETTING_RANGES)) {
     if (key in src) out[key] = clampInt(src[key], range, d[key]);

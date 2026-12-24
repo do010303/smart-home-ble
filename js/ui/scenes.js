@@ -35,7 +35,7 @@ export function mountScenes(ctx) {
           <span class="scene-spec">${sceneSpec(s)} · Scene #${s.id}</span>
           ${s.desc ? `<small class="scene-tag">${escapeHtml(tagOf(s))}</small>` : ''}
         </button>
-        <button type="button" class="icon-btn scene-edit edit-only" data-scene-edit="${s.id}" aria-label="Sửa cảnh ${escapeHtml(s.name)}">✏️</button>
+        <button type="button" class="icon-btn scene-edit" data-scene-edit="${s.id}" aria-label="Sửa cảnh ${escapeHtml(s.name)}">✏️</button>
       </div>`).join('');
     update();
   }

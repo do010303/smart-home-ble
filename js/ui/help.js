@@ -13,12 +13,10 @@ export function mountHelp(ctx) {
     home: () => ctx.setView('home'),
     scenes: () => ctx.setView('scenes'),
     devices: () => ctx.setView('devices'),
-    share: () => { ctx.setView('settings'); $('#share-card')?.scrollIntoView({ block: 'start' }); },
     welcome: () => ctx.showWelcome()
   };
 
   function open() {
-    $('#help-role').hidden = !state.share || state.share.role === 'owner';
     dialog.showModal();
   }
 

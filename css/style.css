@@ -1152,21 +1152,6 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; }
 .level-head { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .level-head:first-child { margin-top: 0; }
 
-/* Chia sẻ nhà (js/ui/share.js) */
-html[data-role="member"] .edit-only { display: none !important; }
-.share-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--text); border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--border)); }
-.share-chip.is-offline { background: color-mix(in srgb, var(--bad) 10%, var(--surface)); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
-.share-card .field-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
-.share-card .field-row .field { flex: 1 1 180px; }
-.share-join-row { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
-.share-code { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
-.share-code-num { font-family: var(--mono); font-size: 30px; letter-spacing: .18em; }
-.share-members-title { margin: 14px 0 6px; }
-.share-members { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.share-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
-.share-member-name { flex: 1 1 140px; display: flex; flex-direction: column; }
-.share-member-name small { color: var(--muted); font-size: 12px; }
-.share-members select { min-height: 34px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0 8px; }
 
 /* Phóng to khung nhìn sơ đồ */
 .fp-zoom { position: absolute; left: 10px; bottom: 10px; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--border); box-shadow: 0 4px 14px rgba(0,0,0,.14); }
@@ -1209,3 +1194,9 @@ html[data-role="member"] .edit-only { display: none !important; }
 .help-topic ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 4px; }
 .help-topic p { margin: 8px 0; line-height: 1.5; }
 .help-topic .btn { margin-top: 2px; }
+
+/* Chế độ kỹ thuật (Developer options): công cụ mesh / gateway / gói tin chỉ hiện khi bật trong Cài đặt → Ứng dụng */
+html:not([data-dev="on"]) .dev-only { display: none !important; }
+.dev-switch { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); align-items: flex-start; }
+.dev-switch > span:last-child { display: flex; flex-direction: column; gap: 4px; }
+.dev-switch small { font-size: 12px; line-height: 1.4; }

@@ -56,14 +56,14 @@ export function mountDevices(ctx) {
         <td><div class="dev-name"><span class="dev-dot" style="--c:${l.on ? 'var(--accent)' : 'var(--surface-3)'}"></span>
           <div><strong>${escapeHtml(l.name)}</strong><small class="muted">${l.id} · LED ${l.watts} W</small>${isOffline(l) ? ' <span class="tag bad">Mất kết nối</span>' : ''}</div></div></td>
         <td>${room ? `${room.icon} ${room.name}` : l.room}</td>
-        <td class="mono">${formatAddress(l.unicast)}</td>
-        <td class="mono">${l.fw}</td>
-        <td><div class="found-signal">${bars(l.rssi)}<small class="mono">${l.rssi} dBm</small></div></td>
-        <td>${l.hops}${outOfRange ? ' <span class="tag warn" title="Xa hơn TTL hiện tại">vượt TTL</span>' : ''}</td>
+        <td class="mono dev-only">${formatAddress(l.unicast)}</td>
+        <td class="mono dev-only">${l.fw}</td>
+        <td class="dev-only"><div class="found-signal">${bars(l.rssi)}<small class="mono">${l.rssi} dBm</small></div></td>
+        <td class="dev-only">${l.hops}${outOfRange ? ' <span class="tag warn" title="Xa hơn TTL hiện tại">vượt TTL</span>' : ''}</td>
         <td class="right"><div class="row-actions">
           <button type="button" class="btn small-btn" data-identify="${l.id}">Nháy</button>
-          <button type="button" class="btn small-btn edit-only" data-edit="${l.id}">Sửa</button>
-          <button type="button" class="btn small-btn danger edit-only" data-remove="${l.id}">Xoá</button>
+          <button type="button" class="btn small-btn" data-edit="${l.id}">Sửa</button>
+          <button type="button" class="btn small-btn danger" data-remove="${l.id}">Xoá</button>
         </div></td>
       </tr>`;
     }).join('');

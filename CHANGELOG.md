@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.4.0 — 24/12/2026
+
+### Bỏ — chia sẻ nhà (tập trung trải nghiệm một tài khoản)
+- Mỗi tài khoản là **một nhà, người dùng có toàn quyền** (như Xiaomi Home). Bỏ thẻ **Chia sẻ nhà** (mã mời, quyền Thành viên / Quản lý, đồng bộ), chip "Nhà của …", chủ đề chia sẻ trong ❓ Hướng dẫn (còn 7 chủ đề) và nút **Sao chép link chia sẻ** ở Cài đặt.
+- Xoá `js/share.js`, `js/ui/share.js`, `server/store.mjs`, `tests/e2e/share.spec.mjs` (E32, E33).
+- `npm run server` giờ chỉ là server web: mở bản web ở **http://localhost:8080**, chỉ nghe trên máy (127.0.0.1), không lưu dữ liệu.
+- App Android: tắt **CapacitorHttp** và `usesCleartextTraffic` (chỉ cần cho chia sẻ qua http).
+### Thêm — Chế độ kỹ thuật (Developer options)
+- Công tắc **Chế độ kỹ thuật (Developer options)** ở Cài đặt → Ứng dụng, **mặc định tắt** (cài đặt `devMode`, có trong file sao lưu). Tắt thì app gọn cho người dùng thường; bật khi cần demo / báo cáo kỹ thuật.
+- Chỉ hiện khi bật (class `.dev-only`, `html[data-dev]`): thẻ **Mạng & gateway** (gateway, MAC, TTL, kiểm tra API, Mạng Mesh, Nhật ký gói tin, Giả lập sự cố), thẻ **Bluetooth thật**, cột Unicast / Firmware / Tín hiệu / Hop trong bảng thiết bị, PWM / màu hex / địa chỉ / hop / gói tin trong chi tiết đèn, nút Xoá số liệu đo. Link `?view=mesh` / `?view=log` khi tắt → về Cài đặt.
+- Thẻ Thêm đèn mới ở Thiết bị nói bằng lời thường; phần "Unprovisioned Device Beacon 0x1827" chuyển vào Chế độ kỹ thuật.
+- Test: 78 unit (server còn S01–S02), 36 kịch bản E2E (thêm E38; E20, E30 theo Chế độ kỹ thuật).
+
 ## 2.3.0 — 16/12/2026
 
 ### Thêm — nhà nhiều tầng

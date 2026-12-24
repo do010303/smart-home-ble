@@ -109,12 +109,11 @@
         <div class="card offline-banner" id="offline-banner" role="alert" hidden></div>
 
         <div class="home-toolbar">
-          <span class="share-chip" id="share-chip" hidden></span>
           <div class="summary-chips" id="summary" aria-live="polite"></div>
           <div class="floorplan-actions">
             <button class="btn" id="fp-all-on" type="button">Bật toàn nhà</button>
             <button class="btn btn-ghost" id="fp-all-off" type="button">Tắt toàn nhà</button>
-            <button class="btn btn-primary edit-only" id="fp-add-light" type="button">+ Thêm đèn</button>
+            <button class="btn btn-primary" id="fp-add-light" type="button">+ Thêm đèn</button>
           </div>
         </div>
 
@@ -123,7 +122,7 @@
             <div class="card-head">
               <h2>Nhà của tôi</h2>
               <div class="fp-head-actions">
-                <button type="button" class="btn small-btn edit-only" id="fp-edit">✏️ Sửa sơ đồ</button>
+                <button type="button" class="btn small-btn" id="fp-edit">✏️ Sửa sơ đồ</button>
                 <div class="segmented" role="radiogroup" aria-label="Kiểu xem" id="fp-mode">
                   <button type="button" role="radio" data-mode="2d" aria-checked="true">2D</button>
                   <button type="button" role="radio" data-mode="3d" aria-checked="false">3D</button>
@@ -256,13 +255,14 @@
               <h2>Thêm đèn mới</h2>
               <span class="tag">Quét trên sơ đồ nhà</span>
             </div>
-            <p class="muted">Gateway lắng nghe <b>Unprovisioned Device Beacon</b> của đèn chưa vào mạng (dịch vụ BLE <span class="mono">0x1827</span>). Quét và đặt đèn ngay trên sơ đồ nhà: chọn đèn → chạm vào đúng chỗ đèn trong phòng → app ghép nối 7 bước và gán phòng.</p>
+            <p class="muted">Bật điện cho đèn mới, rồi quét và đặt đèn ngay trên sơ đồ nhà: chọn đèn → chạm vào đúng chỗ đèn trong phòng → app tự ghép nối và gán phòng.</p>
+            <p class="small muted dev-only">Kỹ thuật: gateway lắng nghe <b>Unprovisioned Device Beacon</b> của đèn chưa vào mạng (dịch vụ BLE <span class="mono">0x1827</span>), ghép nối 7 bước.</p>
             <div class="card-actions">
-              <button class="btn btn-primary edit-only" id="btn-scan" type="button">📡 Quét &amp; thêm đèn trên sơ đồ</button>
+              <button class="btn btn-primary" id="btn-scan" type="button">📡 Quét &amp; thêm đèn trên sơ đồ</button>
             </div>
           </div>
 
-          <div class="card">
+          <div class="card dev-only">
             <div class="card-head">
               <h2>Bluetooth thật</h2>
               <span class="tag">Thử nghiệm · Web Bluetooth</span>
@@ -284,7 +284,7 @@
           </div>
           <div class="table-wrap">
             <table class="table" id="device-table">
-              <thead><tr><th>Đèn</th><th>Phòng</th><th>Unicast</th><th>Firmware</th><th>Tín hiệu</th><th>Hop</th><th class="right">Thao tác</th></tr></thead>
+              <thead><tr><th>Đèn</th><th>Phòng</th><th class="dev-only">Unicast</th><th class="dev-only">Firmware</th><th class="dev-only">Tín hiệu</th><th class="dev-only">Hop</th><th class="right">Thao tác</th></tr></thead>
               <tbody></tbody>
             </table>
             <p class="empty" id="device-empty" hidden>Mạng chưa có đèn nào. Hãy quét và thêm đèn.</p>
@@ -300,7 +300,7 @@
             <label class="select-wrap">Phạm vi
               <select id="scene-scope"></select>
             </label>
-            <button type="button" class="btn btn-primary edit-only" id="scene-new">+ Tạo cảnh</button>
+            <button type="button" class="btn btn-primary" id="scene-new">+ Tạo cảnh</button>
           </div>
         </div>
         <div class="scene-grid" id="scene-grid"></div>
@@ -322,13 +322,13 @@
             <div class="card-actions">
               <label class="switch-row"><input type="checkbox" id="gateway-online" checked /><span class="switch" aria-hidden="true"></span>Gateway online</label>
               <button class="btn" id="btn-ping" type="button">Ping toàn mạng</button>
-              <button class="btn btn-primary edit-only" id="btn-provision" type="button">+ Thêm đèn</button>
+              <button class="btn btn-primary" id="btn-provision" type="button">+ Thêm đèn</button>
             </div>
           </div>
 
           <div class="mesh-side">
             <!-- Giả lập sự cố đèn để demo cảnh báo "đèn mất kết nối" -->
-            <div class="card fault-card edit-only">
+            <div class="card fault-card">
               <div class="card-head">
                 <h2>Giả lập sự cố đèn</h2>
                 <span class="tag warn">Chỉ để demo</span>
@@ -429,39 +429,6 @@
             </div>
           </div>
 
-          <!-- Chia sẻ nhà: laptop chạy "npm run server" làm server trong nhà (js/ui/share.js) -->
-          <div class="card share-card" id="share-card">
-            <div class="card-head"><h2>Chia sẻ nhà</h2><span class="tag" id="share-status">Chưa chia sẻ</span></div>
-            <div id="share-none">
-              <p class="small muted">Laptop trong nhà chạy <span class="mono">npm run server</span> làm server. Chủ nhà bấm <b>Chia sẻ nhà của tôi</b> rồi tạo mã mời; người trong nhà mở app trên điện thoại (cùng Wi-Fi), nhập <b>địa chỉ server</b> và <b>mã mời</b>.</p>
-              <label class="field">Địa chỉ server <input type="text" id="share-server" placeholder="192.168.1.5:8080" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
-              <div class="card-actions">
-                <button class="btn btn-primary" id="share-start" type="button">Chia sẻ nhà của tôi</button>
-              </div>
-              <div class="field-row share-join-row">
-                <label class="field">Mã mời <input type="text" id="share-code" inputmode="numeric" maxlength="6" placeholder="6 số" autocomplete="off" /></label>
-                <button class="btn" id="share-join" type="button">Tham gia nhà</button>
-              </div>
-            </div>
-            <div id="share-owner" hidden>
-              <p class="small" id="share-owner-info"></p>
-              <div class="field-row">
-                <label class="field">Quyền người được mời <select id="share-role">
-                  <option value="member">Thành viên — chỉ điều khiển đèn, gọi cảnh</option>
-                  <option value="manager">Quản lý — sửa được sơ đồ, đèn, cảnh</option>
-                </select></label>
-                <button class="btn btn-primary" id="share-invite" type="button">Tạo mã mời</button>
-              </div>
-              <div class="share-code" id="share-code-box" hidden></div>
-              <h3 class="small muted share-members-title">Người trong nhà</h3>
-              <ul class="share-members" id="share-members"></ul>
-              <div class="card-actions"><button class="btn btn-danger" id="share-stop" type="button">Dừng chia sẻ</button></div>
-            </div>
-            <div id="share-guest" hidden>
-              <p id="share-guest-info"></p>
-              <div class="card-actions"><button class="btn btn-danger" id="share-leave" type="button">Rời nhà này</button></div>
-            </div>
-          </div>
 
           <div class="card">
             <div class="card-head"><h2>Giao diện</h2></div>
@@ -483,12 +450,12 @@
             <p class="small muted">Trạng thái đèn và cài đặt được lưu trong trình duyệt này. Sao lưu ra file để chuyển sang máy khác.</p>
             <div class="card-actions">
               <button class="btn" id="btn-backup" type="button">Sao lưu ra file</button>
-              <label class="btn edit-only" for="import-file">Khôi phục từ file</label>
+              <label class="btn" for="import-file">Khôi phục từ file</label>
               <input type="file" id="import-file" class="file-input" accept="application/json,.json,text/plain" tabindex="-1" aria-hidden="true" />
             </div>
             <div class="card-actions">
-              <button class="btn btn-ghost" id="btn-clear-metrics" type="button">Xoá số liệu đo</button>
-              <button class="btn btn-danger edit-only" id="btn-factory" type="button">Khôi phục mặc định</button>
+              <button class="btn btn-ghost dev-only" id="btn-clear-metrics" type="button">Xoá số liệu đo</button>
+              <button class="btn btn-danger" id="btn-factory" type="button">Khôi phục mặc định</button>
             </div>
           </div>
 
@@ -497,13 +464,13 @@
             <p class="small muted">HomeMesh là bản demo MVP: tầng BLE Mesh được <b>mô phỏng</b> trên trình duyệt, không cần phần cứng. Gói tin được mã hoá đúng đặc tả SIG Mesh Model; độ trễ lấy từ mô hình giả định.</p>
             <div class="card-actions">
               <button class="btn btn-primary" id="btn-install" type="button" hidden>Cài làm ứng dụng</button>
-              <button class="btn" id="btn-share" type="button">Sao chép link chia sẻ</button>
               <button class="btn btn-ghost" id="btn-show-welcome" type="button">Xem hướng dẫn</button>
             </div>
             <p class="small muted" id="install-hint"></p>
+            <label class="switch-row dev-switch"><input type="checkbox" data-setting="devMode" id="dev-mode" /><span class="switch" aria-hidden="true"></span><span>Chế độ kỹ thuật (Developer options)<small class="muted">Hiện công cụ cho kỹ thuật viên và khi báo cáo: Mạng &amp; gateway, sơ đồ Mesh, nhật ký gói tin, giả lập sự cố, Bluetooth thật, thông số PWM / gói tin. Người dùng bình thường không cần bật.</small></span></label>
             <p class="small"><a href="https://github.com/do010303/smart-home-ble" target="_blank" rel="noopener">Mã nguồn trên GitHub</a></p>
           </div>
-          <details class="card tech-card" id="tech-card">
+          <details class="card tech-card dev-only" id="tech-card">
             <summary>
               <span><b>Mạng &amp; gateway</b><small class="muted">Gateway, MAC, kiểm tra kết nối, sơ đồ mesh và nhật ký — thường không cần chỉnh</small></span>
             </summary>
@@ -608,15 +575,15 @@
       <div class="chips presets" id="sheet-presets"></div>
 
       <div class="info-grid">
-        <div><small>PWM ấm (2700K)</small><b id="sheet-warm"></b></div>
-        <div><small>PWM lạnh (6500K)</small><b id="sheet-cool"></b></div>
         <div><small>Công suất ước tính</small><b id="sheet-power"></b></div>
-        <div><small>Màu hiển thị</small><b id="sheet-hex"></b></div>
-        <div><small>Unicast / Group</small><b id="sheet-addr"></b></div>
-        <div><small>Số hop từ gateway</small><b id="sheet-hops"></b></div>
+        <div class="dev-only"><small>PWM ấm (2700K)</small><b id="sheet-warm"></b></div>
+        <div class="dev-only"><small>PWM lạnh (6500K)</small><b id="sheet-cool"></b></div>
+        <div class="dev-only"><small>Màu hiển thị</small><b id="sheet-hex"></b></div>
+        <div class="dev-only"><small>Unicast / Group</small><b id="sheet-addr"></b></div>
+        <div class="dev-only"><small>Số hop từ gateway</small><b id="sheet-hops"></b></div>
       </div>
 
-      <div class="packet">
+      <div class="packet dev-only">
         <div class="control-label"><span>Gói tin gần nhất</span><output id="sheet-latency"></output></div>
         <code id="sheet-packet">—</code>
       </div>
@@ -737,7 +704,6 @@
     <div class="sheet-body help">
       <p class="eyebrow">Trợ giúp</p>
       <h2 id="help-title">Hướng dẫn sử dụng</h2>
-      <p class="small muted" id="help-role" hidden>Bạn đang ở nhà được chia sẻ: một số việc (sửa sơ đồ, thêm đèn) cần quyền <b>Quản lý</b>.</p>
       <div class="help-topics">
         <details class="help-topic" open>
           <summary>🏠 Tạo sơ đồ nhà</summary>
@@ -745,7 +711,7 @@
             <li><b>✥ Chỉnh ảnh</b>: kéo, kéo góc, − / + cho ảnh vừa khung.</li>
             <li><b>+ Thêm phòng</b>, kéo phòng tới đúng chỗ, kéo <b>cạnh / góc</b> trùng tường. Chạm phòng để đặt tên; <b>⧉ Nhân bản</b> phòng giống nhau.</li>
             <li>Bấm <b>Xong</b> để lưu.</li></ol>
-          <button type="button" class="btn btn-primary small-btn edit-only" data-help-go="plan">Làm ngay — hướng dẫn từng bước</button>
+          <button type="button" class="btn btn-primary small-btn" data-help-go="plan">Làm ngay — hướng dẫn từng bước</button>
         </details>
         <details class="help-topic">
           <summary>💡 Thêm đèn cho từng phòng</summary>
@@ -753,7 +719,7 @@
             <li>Chọn đèn (<b>Nháy thử</b> để biết đèn nào) → <b>Đặt lên sơ đồ</b> → chạm đúng chỗ đèn trong phòng.</li>
             <li>Không thấy đèn: bật – tắt công tắc 5 lần để reset, đứng gần hơn, hoặc <b>Thêm bằng mã</b> in trên đèn.</li>
             <li>Đèn đặt nhầm phòng: chạm đèn → chọn lại <b>Phòng</b>.</li></ol>
-          <button type="button" class="btn btn-primary small-btn edit-only" data-help-go="scan">Làm ngay — quét đèn</button>
+          <button type="button" class="btn btn-primary small-btn" data-help-go="scan">Làm ngay — quét đèn</button>
         </details>
         <details class="help-topic">
           <summary>🔍 Phòng bé quá / bản vẽ to</summary>
@@ -779,11 +745,6 @@
           <summary>⚠️ Đèn mất kết nối</summary>
           <p>Trang Nhà báo đèn nào không phản hồi. Kiểm tra cầu dao rồi <b>Kiểm tra lại</b>; đèn bị reset → <b>Quét để thêm lại</b> (về đúng chỗ cũ); đèn hỏng → <b>Gỡ đèn</b> rồi thêm đèn mới.</p>
           <button type="button" class="btn small-btn" data-help-go="devices">Xem thiết bị</button>
-        </details>
-        <details class="help-topic">
-          <summary>👨‍👩‍👧 Chia sẻ nhà cho người trong nhà</summary>
-          <p>Laptop chạy <span class="mono">npm run server</span>. Chủ nhà: <b>Cài đặt → Chia sẻ nhà → Chia sẻ nhà của tôi → Tạo mã mời</b>. Người trong nhà mở app, nhập địa chỉ server + mã 6 số. <b>Thành viên</b> chỉ điều khiển; <b>Quản lý</b> sửa được sơ đồ, đèn, cảnh.</p>
-          <button type="button" class="btn small-btn" data-help-go="share">Mở Chia sẻ nhà</button>
         </details>
       </div>
       <button type="button" class="btn btn-ghost full" data-help-go="welcome">Xem lại giới thiệu HomeMesh</button>

@@ -1,6 +1,6 @@
 {
   "name": "homemesh",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "HomeMesh: web app điều khiển đèn LED qua BLE Mesh (HTML, CSS, JavaScript thuần)",

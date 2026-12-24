@@ -110,10 +110,7 @@ Kịch bản **E22** (`tests/e2e/customer.spec.mjs`) giả lập Capacitor trong
 | A8 | Bật chế độ máy bay, mở lại app | App vẫn mở và điều khiển được (dữ liệu trong máy) |
 | A9 | Xoay ngang màn hình | Giao diện không tràn, thanh dưới vẫn bấm được |
 | A10 | Tắt app hẳn rồi mở lại | Vẫn đăng nhập (nếu chọn Ghi nhớ), nhà và cảnh còn nguyên |
-| A11 | Laptop chạy `npm run server`, chủ nhà tạo mã mời; điện thoại (cùng Wi-Fi) → Cài đặt → Chia sẻ nhà → nhập địa chỉ laptop + mã → Tham gia nhà | Vào "Nhà của …"; bật đèn trên điện thoại thì laptop thấy ngay (≤ 2 giây) và ngược lại |
-| A12 | Không vào được ở A11 | Kiểm tra: cùng Wi-Fi, gõ đúng IP laptop + cổng 8080, tường lửa laptop cho phép cổng 8080 (Ubuntu: `sudo ufw allow 8080`) |
 
-App gọi server bằng **CapacitorHttp** (native, `capacitor.config.json`) và cho phép http trong mạng nội bộ (`android:usesCleartextTraffic`), nên không bị chặn như trình duyệt; vì vậy người trong nhà nên dùng **app**, không mở web bằng IP laptop trên trình duyệt điện thoại (trang http qua IP không đăng nhập được vì thiếu mã hoá của trình duyệt).
 
 ## 6. Bản phát hành (khi cần đưa lên Google Play)
 

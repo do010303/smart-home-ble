@@ -38,7 +38,8 @@ export function mountSettings(ctx) {
     const before = state.settings[key];
     const after = ctx.updateSettings({ [key]: value })[key];
     if (el.type !== 'checkbox') el.value = after;
-    if (after !== before) ctx.toast('Đã lưu cài đặt');
+    if (key === 'devMode') ctx.toast(after ? 'Đã bật Chế độ kỹ thuật (Developer options): Mạng & gateway, sơ đồ Mesh, nhật ký gói tin' : 'Đã tắt Chế độ kỹ thuật');
+    else if (after !== before) ctx.toast('Đã lưu cài đặt');
     else if (String(value) !== String(after)) ctx.toast('Giá trị không hợp lệ — giữ nguyên');
   }
 
@@ -89,7 +90,6 @@ export function mountSettings(ctx) {
   $('#import-file').addEventListener('change', (e) => { restore(e.target.files[0]); e.target.value = ''; });
   $('#btn-clear-metrics').addEventListener('click', () => { ctx.clearMetrics(); ctx.toast('Đã xoá số liệu đo và nhật ký'); });
   $('#btn-factory').addEventListener('click', factoryReset);
-  $('#btn-share').addEventListener('click', () => ctx.copyText(location.origin + location.pathname, 'Đã sao chép link — gửi cho người khác để mở demo'));
   $('#btn-show-welcome').addEventListener('click', ctx.showWelcome);
 
   // Mạng & gateway: kiểm tra địa chỉ, MAC, REST API và các node mesh.

@@ -323,7 +323,8 @@ test('E20 Nhà chưa có đèn: bỏ qua bước thêm đèn, mọi màn hình v
   await expect(page.locator('#toast')).toContainText('thêm đèn trước');
   for (const view of ['devices', 'mesh', 'log', 'settings', 'home']) {
     await page.goto(`index.html?view=${view}`);
-    await expect(page.locator('#view-' + view)).toBeVisible();
+    const tech = view === 'mesh' || view === 'log';                   // trang kỹ thuật: chưa bật Chế độ kỹ thuật → về Cài đặt
+    await expect(page.locator('#view-' + (tech ? 'settings' : view))).toBeVisible();
   }
   await page.locator('#fp-mode [data-mode="3d"]').click();
   await expect(page.locator('#fp3d')).toBeVisible();
@@ -609,7 +610,8 @@ test('E29 Nhân bản phòng (nút ⧉): phòng giống hệt, tên đánh số 
 });
 
 test('E30 Đèn mất kết nối: mất điện → báo trên Nhà, kiểm tra lại; bị reset → quét thêm lại đúng chỗ; hỏng → gỡ', async ({ page }) => {
-  await loginDemo(page, 'index.html?view=mesh&nowelcome');
+  await loginDemo(page, 'index.html?view=settings&nowelcome');
+  await page.locator('#dev-mode').check({ force: true });             // Giả lập sự cố nằm trong Chế độ kỹ thuật (Developer options)
   const fault = async (light, kind) => {                              // Giả lập sự cố (Cài đặt → Mạng & gateway)
     await page.goto('index.html?view=mesh&nowelcome');
     await page.locator('#fault-light').selectOption(light);
@@ -806,7 +808,7 @@ test('E36 Quét không thấy đèn: hướng dẫn xử lý, thêm bằng mã t
   await expect(page.locator('#rooms .light-row')).toHaveCount(2);
 });
 
-test('E37 Nút ❓ Hướng dẫn luôn ở thanh trên cùng (mọi màn hình): chủ đề + nút làm ngay; thành viên nhà chia sẻ không thấy nút sửa', async ({ page }) => {
+test('E37 Nút ❓ Hướng dẫn luôn ở thanh trên cùng (mọi màn hình): 7 chủ đề + nút làm ngay', async ({ page }) => {
   await loginDemo(page);
   for (const view of ['home', 'scenes', 'devices', 'settings']) {
     await page.locator(`.nav-item[data-view="${view}"]`).first().click();
@@ -815,7 +817,7 @@ test('E37 Nút ❓ Hướng dẫn luôn ở thanh trên cùng (mọi màn hình)
   await page.locator('#help-btn').click();
   const help = page.locator('#help-dialog');
   await expect(help).toBeVisible();
-  await expect(help.locator('.help-topic')).toHaveCount(8);
+  await expect(help.locator('.help-topic')).toHaveCount(7);
   await help.getByRole('button', { name: 'Làm ngay — hướng dẫn từng bước' }).click();   // mở Sửa sơ đồ + hướng dẫn
   await expect(help).toBeHidden();
   await expect(page.locator('#fp-editor')).toBeVisible();
@@ -827,8 +829,32 @@ test('E37 Nút ❓ Hướng dẫn luôn ở thanh trên cùng (mọi màn hình)
   await help.getByRole('button', { name: 'Mở Cảnh' }).click();
   await expect(page.locator('#view-scenes')).toBeVisible();
 
-  await page.evaluate(() => document.documentElement.dataset.role = 'member');   // như thành viên nhà chia sẻ
-  await page.locator('#help-btn').click();
-  await expect(help.getByRole('button', { name: 'Làm ngay — quét đèn' })).toBeHidden();
-  await expect(help.getByRole('button', { name: 'Xem lại giới thiệu HomeMesh' })).toBeVisible();
+  await expect(help.locator('summary', { hasText: 'Chia sẻ' })).toHaveCount(0);   // một tài khoản một nhà: không còn chia sẻ
+});
+
+test('E38 Chế độ kỹ thuật (Developer options): mặc định ẩn công cụ kỹ thuật; bật trong Cài đặt → Ứng dụng thì hiện, tắt lại thì ẩn', async ({ page }) => {
+  await loginDemo(page, 'index.html?view=devices&nowelcome');
+  await expect(page.locator('#device-table th', { hasText: 'Unicast' })).toBeHidden();      // người dùng thường: bảng gọn
+  await expect(page.getByRole('heading', { name: 'Bluetooth thật' })).toBeHidden();
+  await page.goto('index.html?view=mesh&nowelcome');                                         // link trang kỹ thuật → về Cài đặt
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await expect(page.locator('#tech-card')).toBeHidden();
+  await expect(page.locator('#btn-clear-metrics')).toBeHidden();
+
+  const toggle = page.locator('#dev-mode');
+  await expect(page.getByText('Chế độ kỹ thuật (Developer options)')).toBeVisible();
+  await toggle.check({ force: true });
+  await expect(page.locator('#toast')).toContainText('Đã bật Chế độ kỹ thuật (Developer options)');
+  await expect(page.locator('#tech-card')).toBeVisible();
+  await page.locator('#tech-card summary').click();
+  await page.locator('#tech-card .more-item[data-view="mesh"]').click();
+  await expect(page.locator('#view-mesh')).toBeVisible();
+  await page.reload();                                                                       // nhớ sau khi tải lại
+  await expect(page.locator('#view-mesh')).toBeVisible();
+  await page.locator('.nav-item[data-view="devices"]').first().click();
+  await expect(page.getByRole('heading', { name: 'Bluetooth thật' })).toBeVisible();
+
+  await page.goto('index.html?view=settings&nowelcome');
+  await toggle.uncheck({ force: true });
+  await expect(page.locator('#tech-card')).toBeHidden();
 });

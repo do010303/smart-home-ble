@@ -2,7 +2,7 @@
 
 // Service worker: luôn lấy bản mới từ mạng, chỉ dùng bộ nhớ đệm khi offline.
 // Đổi CACHE khi phát hành bản mới để dọn cache cũ.
-const CACHE = 'homemesh-v2.3.0';
+const CACHE = 'homemesh-v2.4.0';
 const CORE = [  // Danh sách file nạp sẵn để chạy offline
   './',
   'index.html',
@@ -28,8 +28,6 @@ const CORE = [  // Danh sách file nạp sẵn để chạy offline
   'js/ui/scanpanel.js',
   'js/health.js',
   'js/levels.js',
-  'js/share.js',
-  'js/ui/share.js',
   'js/ui/guide.js',
   'js/ui/help.js',
   'js/ui/native.js',

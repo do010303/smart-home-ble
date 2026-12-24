@@ -219,6 +219,9 @@ test('Cài đặt: giữ giá trị hợp lệ, chặn giá trị sai', () => {
   assert.equal(s.gatewayName, 'GW-02');
   assert.equal(s.animations, false);
   assert.deepEqual(sanitizeSettings(null), { ...DEFAULT_SETTINGS });
+  assert.equal(DEFAULT_SETTINGS.devMode, false);                       // Chế độ kỹ thuật mặc định tắt
+  assert.equal(sanitizeSettings({ devMode: true }).devMode, true);
+  assert.equal(sanitizeSettings({ devMode: 'yes' }).devMode, false);
   assert.equal(resolveTheme('system', false), 'light');
   assert.equal(resolveTheme('dark', false), 'dark');
 });
